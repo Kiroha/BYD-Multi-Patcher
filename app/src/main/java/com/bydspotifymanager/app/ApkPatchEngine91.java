@@ -1,7 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
-import android.os.Build;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -111,7 +109,7 @@ final class ApkPatchEngine91 {
         }
     }
 
-    static List<File> buildSignedBundle(Context context, File sourceApkm, File outputDir,
+    static List<File> buildSignedBundle(PatchEnvironment context, File sourceApkm, File outputDir,
                                         boolean secondary, String appName, float scaleFactor,
                                         boolean bydLayout, boolean playerLeft, boolean autoResume,
                                         boolean clusterBridge, int iconHue, boolean iconBadge, Progress progress) throws Exception {
@@ -129,7 +127,7 @@ final class ApkPatchEngine91 {
 
         try (ZipFile bundle = new ZipFile(sourceApkm)) {
             List<String> allNames = topLevelApks(bundle);
-            String selectedAbi = chooseAbi(allNames);
+            String selectedAbi = chooseAbi(context, allNames);
             List<String> names = new ArrayList<>();
             for (String n : allNames) {
                 String abi = abiForSplit(n);
@@ -177,7 +175,7 @@ final class ApkPatchEngine91 {
         }
     }
 
-    private static void patchBase(Context context, File source, File output, String targetPackage,
+    private static void patchBase(PatchEnvironment context, File source, File output, String targetPackage,
                                   String appName, float scaleFactor, boolean bydLayout, boolean playerLeft,
                                   boolean autoResume, boolean clusterBridge, int iconHue, boolean iconBadge, Progress progress) throws Exception {
         Validation validation = validateBaseApk(source, EXPECTED_APKM_APK_COUNT);
@@ -213,7 +211,7 @@ final class ApkPatchEngine91 {
 
             byte[] autoDex;
             if (clusterBridge) {
-                autoDex = retargetHelperDex(IoUtil.readAll(context.getAssets().open(CLUSTER_BRIDGE_ASSET)), targetPackage);
+                autoDex = retargetHelperDex(IoUtil.readAll(context.openAsset(CLUSTER_BRIDGE_ASSET)), targetPackage);
                 if (!autoResume) {
                     autoDex = IoUtil.replaceSameLength(autoDex,
                             "AIVI_CLUSTER_AUTOR=1".getBytes(StandardCharsets.US_ASCII),
@@ -225,13 +223,13 @@ final class ApkPatchEngine91 {
                 if (autoDex.length < 512 || !contains(autoDex, clusterServiceMarker) || !contains(autoDex, clusterConfigMarker))
                     throw new IOException("Generated direct BYD instrument-cluster relay DEX is missing or invalid");
             } else {
-                autoDex = retargetHelperDex(IoUtil.readAll(context.getAssets().open(AUTO_RESUME_ASSET)), targetPackage);
+                autoDex = retargetHelperDex(IoUtil.readAll(context.openAsset(AUTO_RESUME_ASSET)), targetPackage);
                 if (autoDex.length < 512 || !contains(autoDex, "AIVI-AutoResume".getBytes(StandardCharsets.US_ASCII)))
                     throw new IOException("Generated robust AutoResume helper DEX is missing or invalid");
             }
             byte[] lhsDex = null;
             if (playerLeft) {
-                lhsDex = IoUtil.readAll(context.getAssets().open(PlayerPositionUtil.HOOK_ASSET));
+                lhsDex = IoUtil.readAll(context.openAsset(PlayerPositionUtil.HOOK_ASSET));
                 if (lhsDex.length < 256 || lhsDex[0] != 'd' || lhsDex[1] != 'e' || lhsDex[2] != 'x') {
                     throw new IOException("Generated LHS runtime hook DEX is missing or invalid");
                 }
@@ -411,7 +409,7 @@ final class ApkPatchEngine91 {
         return names;
     }
 
-    private static String chooseAbi(List<String> names) {
+    private static String chooseAbi(PatchEnvironment context, List<String> names) {
         Set<String> available = new LinkedHashSet<>();
         for (String n : names) {
             if (n.startsWith("split_config.") && n.endsWith(".apk")) {
@@ -419,11 +417,11 @@ final class ApkPatchEngine91 {
                 if (isKnownAbi(middle)) available.add(middle);
             }
         }
-        for (String abi : Build.SUPPORTED_ABIS) {
+        for (String abi : context.targetAbis()) {
             String normal = abi.replace('-', '_');
             if (available.contains(normal)) return normal;
         }
-        throw new IllegalArgumentException("Spotify 9.1 APKM has no ABI split compatible with this device. Device ABIs: " + Arrays.toString(Build.SUPPORTED_ABIS));
+        throw new IllegalArgumentException("Spotify 9.1 APKM has no ABI split compatible with this device. Device ABIs: " + Arrays.toString(context.targetAbis()));
     }
 
     private static String abiForSplit(String name) {

@@ -1,6 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -532,6 +531,19 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
         BuildConfigData.WAZE59_SUPPORTED_VERSION,
         LEGACY_CLASSES5_PATCHES, LEGACY_CLASSES6_PATCHES, LEGACY_CLASSES7_PATCHES);
 
+private static final PatchProfile LATEST_PROFILE = new PatchProfile(
+        Waze5255Profile.VERSION,
+        profileRegions(Waze5255Profile.CLASSES5), profileRegions(Waze5255Profile.CLASSES6),
+        profileRegions(Waze5255Profile.CLASSES7));
+
+    private static PatchRegion[] profileRegions(String[][] edits) {
+        PatchRegion[] regions = new PatchRegion[edits.length];
+        for (int i = 0; i < edits.length; i++) {
+            regions[i] = new PatchRegion(Integer.decode(edits[i][0]), edits[i][1], edits[i][2]);
+        }
+        return regions;
+    }
+
 
     private WazePatchEngine() {}
 
@@ -571,9 +583,15 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
             String baseHash;
             try (InputStream in = zip.getInputStream(base)) { baseHash = sha256(in); }
 
-            boolean tested = BuildConfigData.WAZE_SUPPORTED_VERSION.equals(manifest.versionName)
+            boolean exactLatest = Waze5255Profile.VERSION.equals(manifest.versionName)
+                    && Waze5255Profile.VERSION_CODE == manifest.versionCode
+                    && Waze5255Profile.BASE_SHA256.equalsIgnoreCase(baseHash);
+            if (Waze5255Profile.VERSION.equals(manifest.versionName) && !exactLatest) {
+                return Validation.fail("Waze 5.25.5.0 bundle does not match its exact version/code/base SHA-256 profile.");
+            }
+            boolean tested = exactLatest || (BuildConfigData.WAZE_SUPPORTED_VERSION.equals(manifest.versionName)
                     && BuildConfigData.WAZE_SUPPORTED_VERSION_CODE == manifest.versionCode
-                    && BuildConfigData.WAZE_BASE_SHA256.equalsIgnoreCase(baseHash);
+                    && BuildConfigData.WAZE_BASE_SHA256.equalsIgnoreCase(baseHash));
             boolean legacyExact = BuildConfigData.WAZE59_SUPPORTED_VERSION.equals(manifest.versionName)
                     && BuildConfigData.WAZE59_SUPPORTED_VERSION_CODE == manifest.versionCode
                     && BuildConfigData.WAZE59_BASE_SHA256.equalsIgnoreCase(baseHash);
@@ -695,16 +713,21 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
      * Extracts the APKM, patches base.apk, and signs base + every split with the Manager key.
      * The returned files are ready for one PackageInstaller split-APK session.
      */
-    static List<File> buildSignedBundle(Context context, File sourceApkm, File outputDir, boolean allowForceFallback,
+    static List<File> buildSignedBundle(PatchEnvironment context, File sourceApkm, File outputDir, boolean allowForceFallback,
                                         boolean disableAudioPlayerControls, boolean enableEvFeatures,
-                                        boolean removeMicrophoneButton, boolean enableDebugLogging,
-                                        Progress progress) throws Exception {
+                                        boolean removeMicrophoneButton, boolean disableGooglePlayServices,
+                                        boolean enableDebugLogging, Progress progress) throws Exception {
         Validation validation = validateSource(sourceApkm);
         if (!validation.ok) throw new IllegalArgumentException(validation.detail);
+        if (disableGooglePlayServices && (!validation.exactPatchProfile
+                || !Waze5255Profile.VERSION.equals(validation.versionName))) {
+            throw new IllegalArgumentException("BYD without Google Play Services requires the exact original Waze "
+                    + Waze5255Profile.VERSION + " APKM bundle.");
+        }
         PatchProfile profile = chooseProfile(validation.versionName);
-        if (enableEvFeatures && profile != STABLE_PROFILE && profile != LEGACY_PROFILE) {
+        if (enableEvFeatures && profile != STABLE_PROFILE && profile != LEGACY_PROFILE && profile != LATEST_PROFILE) {
             throw new IllegalArgumentException("Enable EV features + CCS2 is currently available only for Waze "
-                    + BuildConfigData.WAZE_SUPPORTED_VERSION + " and Waze "
+                    + Waze5255Profile.VERSION + ", Waze " + BuildConfigData.WAZE_SUPPORTED_VERSION + " and Waze "
                     + BuildConfigData.WAZE59_SUPPORTED_VERSION + ".");
         }
         if (enableDebugLogging && profile != STABLE_PROFILE && profile != LEGACY_PROFILE) {
@@ -769,7 +792,8 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
                     progress.onProgress(patchMessage + "…");
                     patchedBase = new File(stage, "base.patched.apk");
                     patchBaseApk(raw, patchedBase, profile, allowForceFallback && !validation.exactPatchProfile,
-                            disableAudioPlayerControls, enableEvFeatures, removeMicrophoneButton, progress);
+                            disableAudioPlayerControls, enableEvFeatures, removeMicrophoneButton,
+                            disableGooglePlayServices, progress);
                     unsignedInput = patchedBase;
                     if (enableDebugLogging) {
                         progress.onProgress("Injecting five-minute Waze startup logger into the patched base APK…");
@@ -800,8 +824,32 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
      * and native libraries are expected to remain aligned for mmap/direct loading.
      */
     private static void patchBaseApk(File input, File output, PatchProfile profile, boolean allowForceFallback,
+                                     boolean enableEvFeatures, boolean removeMicrophoneButton, Progress progress) throws Exception {
+        patchBaseApk(input, output, profile, allowForceFallback, false, enableEvFeatures,
+                removeMicrophoneButton, false, progress);
+    }
+
+    private static void patchBaseApk(File input, File output, PatchProfile profile, boolean allowForceFallback,
+                                     boolean enableEvFeatures, boolean removeMicrophoneButton,
+                                     boolean disableGooglePlayServices, Progress progress) throws Exception {
+        patchBaseApk(input, output, profile, allowForceFallback, false, enableEvFeatures,
+                removeMicrophoneButton, disableGooglePlayServices, progress);
+    }
+
+    private static void patchBaseApk(File input, File output, PatchProfile profile, boolean allowForceFallback,
                                      boolean disableAudioPlayerControls, boolean enableEvFeatures,
-                                     boolean removeMicrophoneButton, Progress progress) throws Exception {
+                                     boolean removeMicrophoneButton, boolean disableGooglePlayServices,
+                                     Progress progress) throws Exception {
+        if (disableGooglePlayServices && profile != LATEST_PROFILE)
+            throw new IllegalArgumentException("Waze Google compatibility requires the exact 5.25.5.0 profile.");
+        if (profile == LATEST_PROFILE) {
+            try (InputStream in = new BufferedInputStream(new FileInputStream(input))) {
+                if (!Waze5255Profile.BASE_SHA256.equals(sha256(in))) {
+                    throw new IllegalArgumentException("Waze 5.25.5.0 base.apk is not the exact original binary.");
+                }
+            }
+            allowForceFallback = false;
+        }
         try (InputStream in = new BufferedInputStream(new FileInputStream(input));
              OutputStream out = new BufferedOutputStream(new FileOutputStream(output))) {
             IoUtil.copy(in, out);
@@ -825,6 +873,8 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
             if (profile == STABLE_PROFILE) {
                 if (disableAudioPlayerControls) classes6Regions = concatRegions(classes6Regions, STABLE_AUDIO_CLASSES6_PATCHES);
                 if (enableEvFeatures) classes6Regions = concatRegions(classes6Regions, STABLE_EV_CLASSES6_PATCHES);
+            } else if (profile == LATEST_PROFILE && enableEvFeatures) {
+                classes6Regions = concatRegions(classes6Regions, profileRegions(Waze5255Profile.EV_CLASSES6));
             }
         }
         int patchRegionCount = classes3Regions.length + classes4Regions.length
@@ -883,6 +933,11 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
                     } else {
                         regions = profile.classes7;
                     }
+                    if (profile == LATEST_PROFILE) {
+                        Waze5255Profile.verifyOriginalDex(name, data);
+                        if (disableGooglePlayServices) data = WazeGooglePolicy.patchDex(name, data);
+                        data = WazeNativeLocationPatch.patch(name, data);
+                    }
                     data = applyRegions(data, regions, name, patchState, allowForceFallback, progress);
                     if (removeMicrophoneButton && patchLegacyLandscape && "classes4.dex".equals(name)) {
                         data = removeUnsupportedMicrophoneButtonLegacy59(data, progress);
@@ -924,6 +979,9 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
         if (!patched3 || !patched4 || !patched5 || !patched6 || !patched7) {
             throw new IOException("Expected Waze DEX files were not found.");
         }
+        if (profile == LATEST_PROFILE) {
+            progress.onProgress("Android native GPS preserved · Google location settings checks replaced with Android settings.");
+        }
         if (!microphonePatched) throw new IllegalArgumentException("Waze microphone button removal was requested but no patch was applied.");
         if (patchState.recognised + patchState.forced != patchState.total) {
             throw new IllegalArgumentException("Compatibility patch failed: applied "
@@ -935,6 +993,12 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
         } else {
             progress.onProgress("Compatibility check passed · " + patchState.recognised + "/"
                     + patchState.total + " patch locations recognised.");
+        }
+
+        if (disableGooglePlayServices) {
+            WazeGooglePolicy.patchApkManifest(output);
+            progress.onProgress("BYD compatibility: Google sign-in and credential backup unavailable; "
+                    + "FCM push and Google advertising ID disabled. Shared Firebase and server integrity preserved.");
         }
 
         // Let ZipFile verify the central-directory CRCs before the APK is handed to apksig.
@@ -1395,7 +1459,7 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
         return false;
     }
 
-    private static int dexReadUleb128(byte[] dex, int[] cursor) {
+    static int dexReadUleb128(byte[] dex, int[] cursor) {
         int p = cursor[0];
         int result = 0;
         int shift = 0;
@@ -1854,7 +1918,7 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
         throw new IllegalArgumentException("Waze DEX is missing Compose field " + owner + "->" + name);
     }
 
-    private static int dexFindMethodIndex(byte[] dex, String owner, String name,
+    static int dexFindMethodIndex(byte[] dex, String owner, String name,
                                           String returnType, String... parameterTypes) {
         int ownerType = dexFindTypeIndex(dex, owner);
         int nameString = dexFindStringIndex(dex, name);
@@ -1885,7 +1949,7 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
         return true;
     }
 
-    private static int dexFindTypeIndex(byte[] dex, String descriptor) {
+    static int dexFindTypeIndex(byte[] dex, String descriptor) {
         int descriptorString = dexFindStringIndex(dex, descriptor);
         int size = dexU32(dex, 0x40);
         int off = dexU32(dex, 0x44);
@@ -1916,12 +1980,12 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
         return new String(dex, p, end - p, StandardCharsets.UTF_8);
     }
 
-    private static int dexU16(byte[] data, int off) {
+    static int dexU16(byte[] data, int off) {
         if (off < 0 || off + 2 > data.length) throw new IllegalArgumentException("Waze DEX read outside file");
         return (data[off] & 0xff) | ((data[off + 1] & 0xff) << 8);
     }
 
-    private static int dexU32(byte[] data, int off) {
+    static int dexU32(byte[] data, int off) {
         if (off < 0 || off + 4 > data.length) throw new IllegalArgumentException("Waze DEX read outside file");
         return (data[off] & 0xff)
                 | ((data[off + 1] & 0xff) << 8)
@@ -1946,6 +2010,7 @@ private static final PatchProfile LEGACY_PROFILE = new PatchProfile(
 
     private static PatchProfile chooseProfile(String versionName) {
         if (BuildConfigData.WAZE59_SUPPORTED_VERSION.equals(versionName)) return LEGACY_PROFILE;
+        if (Waze5255Profile.VERSION.equals(versionName)) return LATEST_PROFILE;
         if (versionName != null && versionName.startsWith("5.24.4.")) return BETA_PROFILE;
         return STABLE_PROFILE;
     }

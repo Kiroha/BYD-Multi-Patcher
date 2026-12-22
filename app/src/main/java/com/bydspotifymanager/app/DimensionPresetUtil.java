@@ -1,6 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
 
 import java.io.DataInputStream;
 import java.io.InputStream;
@@ -8,9 +7,9 @@ import java.io.InputStream;
 final class DimensionPresetUtil {
     private DimensionPresetUtil() {}
 
-    static int apply(Context context, byte[] resourceTable, String assetPath) throws Exception {
+    static int apply(PatchEnvironment context, byte[] resourceTable, String assetPath) throws Exception {
         int changed = 0;
-        try (InputStream raw = context.getAssets().open(assetPath);
+        try (InputStream raw = context.openAsset(assetPath);
              DataInputStream in = new DataInputStream(raw)) {
             int count = readLeInt(in);
             for (int i = 0; i < count; i++) {

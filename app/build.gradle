@@ -2,6 +2,20 @@ plugins {
     id 'com.android.application'
 }
 
+def releaseSigningFile = rootProject.file('keystore.properties')
+def releaseSigningProperties = new Properties()
+if (releaseSigningFile.exists()) {
+    releaseSigningFile.withInputStream { releaseSigningProperties.load(it) }
+    ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].each { key ->
+        if (!releaseSigningProperties.getProperty(key)?.trim()) {
+            throw new GradleException("Missing release signing property: ${key}")
+        }
+    }
+    if (!rootProject.file(releaseSigningProperties.getProperty('storeFile')).isFile()) {
+        throw new GradleException('The release signing keystore does not exist; check storeFile in keystore.properties')
+    }
+}
+
 android {
     namespace 'com.bydspotifymanager.app'
     compileSdk 35
@@ -14,8 +28,22 @@ android {
         versionName '2.1'
     }
 
+    signingConfigs {
+        if (releaseSigningFile.exists()) {
+            release {
+                storeFile rootProject.file(releaseSigningProperties.getProperty('storeFile'))
+                storePassword releaseSigningProperties.getProperty('storePassword')
+                keyAlias releaseSigningProperties.getProperty('keyAlias')
+                keyPassword releaseSigningProperties.getProperty('keyPassword')
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseSigningFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -37,12 +65,14 @@ android {
     // only when the LHS player option is selected.
     sourceSets {
         main {
+            java.srcDir("$projectDir/abrpsharedsrc")
             assets.srcDir("$buildDir/generated/lhsHookAssets")
             assets.srcDir("$buildDir/generated/autoResumeAssets")
             assets.srcDir("$buildDir/generated/clusterBridgeAssets")
             assets.srcDir("$buildDir/generated/abrpDirectHookAssets")
             assets.srcDir("$buildDir/generated/wazeDebugLoggerAssets")
             assets.srcDir("$buildDir/generated/abrpDebugLoggerAssets")
+            assets.srcDir("$buildDir/generated/abrpDirectHook7112Assets")
         }
     }
 }
@@ -273,7 +303,8 @@ tasks.register('jarAbrpDirectHookStub', Jar) {
 
 tasks.register('compileAbrpDirectHook', JavaCompile) {
     dependsOn 'jarAbrpDirectHookStub'
-    source = fileTree(abrpDirectHookSrcDir) { include '**/*.java' }
+    source = files(fileTree(abrpDirectHookSrcDir) { include '**/*.java' },
+            fileTree("$projectDir/abrpsharedsrc") { include '**/*.java' })
     classpath = files(
             new File(android.sdkDirectory, 'platforms/android-35/android.jar'),
             abrpDirectHookStubJarFile
@@ -472,7 +503,108 @@ tasks.register('dexAbrpDebugLogger', Exec) {
     }
 }
 
-tasks.named('preBuild').configure { dependsOn 'dexLhsHook', 'dexAutoResume', 'dexClusterBridge', 'dexAbrpDirectHook', 'dexWazeDebugLogger', 'dexAbrpDebugLogger' }
+
+// The R8-optimized 7.1.12 network ABI differs from the original OkHttp ABI.
+// Compile a separate helper; older profiles keep their existing hook bytecode.
+def abrpDirectHook7112SrcDir = file("$projectDir/abrpdirecthook7112src")
+def abrpDirectHook7112StubSrcDir = file("$projectDir/abrpdirecthook7112stubs")
+def abrpDirectHook7112StubClassesDir = layout.buildDirectory.dir('abrpDirectHook7112Stub/classes')
+def abrpDirectHook7112StubJarFile = layout.buildDirectory.file('abrpDirectHook7112Stub/abrp_direct_stub_7112.jar')
+def abrpDirectHook7112ClassesDir = layout.buildDirectory.dir('abrpDirectHook7112/classes')
+def abrpDirectHook7112JarFile = layout.buildDirectory.file('abrpDirectHook7112/abrp_direct_hook_7112.jar')
+def abrpDirectHook7112AssetsDir = layout.buildDirectory.dir('generated/abrpDirectHook7112Assets/abrp_direct_hook_7112')
+
+tasks.register('compileAbrpDirectHook7112Stub', JavaCompile) {
+    source = files(fileTree(abrpDirectHook7112StubSrcDir) { include '**/*.java' },
+            file("$projectDir/abrpdirecthookstubs/com/iternio/abrpapp/MainApplication.java"))
+    classpath = files(new File(android.sdkDirectory, 'platforms/android-35/android.jar'))
+    destinationDirectory.set(abrpDirectHook7112StubClassesDir)
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('jarAbrpDirectHook7112Stub', Jar) {
+    dependsOn 'compileAbrpDirectHook7112Stub'
+    archiveFileName.set('abrp_direct_stub_7112.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('abrpDirectHook7112Stub'))
+    from(abrpDirectHook7112StubClassesDir)
+}
+
+tasks.register('compileAbrpDirectHook7112', JavaCompile) {
+    dependsOn 'jarAbrpDirectHook7112Stub'
+    source = files(fileTree(abrpDirectHook7112SrcDir) { include '**/*.java' },
+            fileTree("$projectDir/abrpdirecthooksrc") {
+                include '**/*.java'
+                exclude '**/AiviDirectTelemetry.java'
+            },
+            fileTree("$projectDir/abrpsharedsrc") { include '**/*.java' })
+    classpath = files(
+            new File(android.sdkDirectory, 'platforms/android-35/android.jar'),
+            abrpDirectHook7112StubJarFile
+    )
+    destinationDirectory.set(abrpDirectHook7112ClassesDir)
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('jarAbrpDirectHook7112', Jar) {
+    dependsOn 'compileAbrpDirectHook7112'
+    archiveFileName.set('abrp_direct_hook_7112.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('abrpDirectHook7112'))
+    from(abrpDirectHook7112ClassesDir)
+}
+
+tasks.register('dexAbrpDirectHook7112', Exec) {
+    dependsOn 'jarAbrpDirectHook7112', 'jarAbrpDirectHook7112Stub'
+    inputs.file(abrpDirectHook7112JarFile)
+    outputs.file(layout.buildDirectory.file('generated/abrpDirectHook7112Assets/abrp_direct_hook_7112/classes.dex'))
+    doFirst {
+        File sdk = android.sdkDirectory
+        boolean isWindows = System.getProperty('os.name').toLowerCase().contains('win')
+        String d8Name = isWindows ? 'd8.bat' : 'd8'
+        File buildToolsRoot = new File(sdk, 'build-tools')
+        File[] candidates = buildToolsRoot.listFiles({ File f -> new File(f, d8Name).isFile() } as FileFilter)
+        if (candidates == null || candidates.length == 0) {
+            throw new GradleException("Android SDK build-tools with ${d8Name} were not found under ${buildToolsRoot}")
+        }
+        Arrays.sort(candidates, { File a, File b -> a.name <=> b.name } as Comparator<File>)
+        File d8 = new File(candidates[candidates.length - 1], d8Name)
+        File outDir = abrpDirectHook7112AssetsDir.get().asFile
+        if (outDir.exists() && !outDir.deleteDir()) {
+            throw new GradleException("Could not clean ABRP direct telemetry hook output directory: ${outDir}")
+        }
+        outDir.mkdirs()
+        File androidJar = new File(sdk, 'platforms/android-35/android.jar')
+        File stubJar = abrpDirectHook7112StubJarFile.get().asFile
+        if (!androidJar.isFile() || !stubJar.isFile()) {
+            throw new GradleException('Android 35 platform and ABRP compile stubs are required to build the direct telemetry hook')
+        }
+        if (isWindows) {
+            commandLine 'cmd', '/c', d8.absolutePath,
+                    '--release', '--min-api', '28',
+                    '--lib', androidJar.absolutePath,
+                    '--lib', stubJar.absolutePath,
+                    '--output', outDir.absolutePath, abrpDirectHook7112JarFile.get().asFile.absolutePath
+        } else {
+            commandLine d8.absolutePath,
+                    '--release', '--min-api', '28',
+                    '--lib', androidJar.absolutePath,
+                    '--lib', stubJar.absolutePath,
+                    '--output', outDir.absolutePath, abrpDirectHook7112JarFile.get().asFile.absolutePath
+        }
+    }
+    doLast {
+        File dex = new File(abrpDirectHook7112AssetsDir.get().asFile, 'classes.dex')
+        if (!dex.isFile() || dex.length() < 256) {
+            throw new GradleException('ABRP direct telemetry hook DEX was not generated')
+        }
+    }
+}
+
+
+tasks.named('preBuild').configure { dependsOn 'dexLhsHook', 'dexAutoResume', 'dexClusterBridge', 'dexAbrpDirectHook', 'dexAbrpDirectHook7112', 'dexWazeDebugLogger', 'dexAbrpDebugLogger' }
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.1'

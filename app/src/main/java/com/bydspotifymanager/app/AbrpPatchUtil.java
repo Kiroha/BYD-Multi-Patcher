@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Exact, version-locked BYD layout edits for ABRP 7.1.7 (Hermes bytecode v98). */
+/** Exact, version-locked BYD layout edits for ABRP 7.1.7, 7.1.8 and 7.1.12 (Hermes v98). */
 final class AbrpPatchUtil {
     static final int PANEL_WIDTH_DP = 360;
     static final int BYD_BOTTOM_SAFE_AREA_DP = 76;
@@ -53,8 +53,8 @@ final class AbrpPatchUtil {
     // ABRP starts with engine alias "native" (string ID 36501 / 0x8e95) and
     // voice alias "en" (string ID 36004 / 0x8ca4) already selected. Both
     // aliases already exist in the stock Hermes string table; the injected
-    // TextToSpeech facade maps them to BYD Cerence; "en" is the fresh default while
-    // the facade exposes every Cerence voice installed in the vehicle. To keep the HBC
+    // TextToSpeech facade maps them to BYD Cerence; "en" is a compatibility ID bound to the
+    // patch-configured locale while every installed Cerence voice stays selectable. To keep the HBC
     // literal buffer byte-for-byte the same size, releaseNotesVersion changes
     // from integer 0 to null (equivalent first-run/no-version state here) and
     // one later Undefined run uses the valid two-byte extended SLP header.
@@ -73,6 +73,12 @@ final class AbrpPatchUtil {
     private AbrpPatchUtil() {}
 
     static byte[] patchHermesBundle(byte[] input, boolean autoDayNightDefault, boolean nativeBydTts) throws Exception {
+        if (input != null && input.length == AbrpHermes7112.LENGTH) {
+            return AbrpHermes7112.patch(input, autoDayNightDefault, nativeBydTts);
+        }
+        if (input != null && input.length == AbrpHermes718.LENGTH) {
+            return AbrpHermes718.patch(input, autoDayNightDefault, nativeBydTts);
+        }
         if (input == null || input.length != HERMES_LENGTH) {
             throw new IllegalArgumentException("Unexpected ABRP Hermes bundle length");
         }
@@ -625,6 +631,19 @@ final class AbrpPatchUtil {
     }
 
     static void verifyPatchedHermes(byte[] bundle, boolean autoDayNightDefault, boolean nativeBydTts) throws Exception {
+        if (bundle != null && bundle.length == AbrpHermes7112.LENGTH) {
+            AbrpHermes7112.verify(bundle, autoDayNightDefault, nativeBydTts);
+            return;
+        }
+        if (bundle != null && bundle.length == AbrpHermes718.LENGTH) {
+            AbrpHermes718.verify(bundle, autoDayNightDefault, nativeBydTts);
+            return;
+        }
+        if (bundle == null || bundle.length != HERMES_LENGTH
+                || readLongLe(bundle, 0) != HERMES_MAGIC
+                || readIntLe(bundle, 8) != HERMES_VERSION) {
+            throw new IllegalArgumentException("Unexpected ABRP Hermes bytecode profile");
+        }
         requireByte(bundle, DISPLAY_MODE_DEFAULT_STRING_ID_OFFSET,
                 autoDayNightDefault ? DISPLAY_MODE_AUTOMATIC_ID_LO : DISPLAY_MODE_SYSTEM_ID_LO,
                 "patched appearance default string ID low byte");

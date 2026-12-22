@@ -1,0 +1,69 @@
+{
+  "base_sha256": "c06f037edcd02dea627270109d1a1bfebc702acb11879afd5cb6deb0a4a77f98",
+  "edits": [
+    {
+      "dex": "classes5.dex",
+      "offset": 3530942,
+      "before": "62022a99",
+      "after": "12021102",
+      "method": 55416,
+      "owner": [
+        "Lcom/waze/lu;",
+        "invokeSuspend",
+        "(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "code": 3530904,
+      "registers": 4,
+      "words": 81,
+      "body_sha256": "9698aaacbb27aa47c37af7a083721d1f9bb9099eed6e2c280a066d0499d796e0"
+    },
+    {
+      "dex": "classes5.dex",
+      "offset": 3532710,
+      "before": "38061100",
+      "after": "29003700",
+      "method": 55428,
+      "owner": [
+        "Lcom/waze/lv;",
+        "c",
+        "(Lcom/waze/lv;Lh/c/e;)Ljava/lang/Object;"
+      ],
+      "code": 3531288,
+      "registers": 25,
+      "words": 1374,
+      "body_sha256": "31a52d9a9316f11645ff1bb4a0c2e195c437c5eb1bf94ca5326f96db22f61f11"
+    },
+    {
+      "dex": "classes5.dex",
+      "offset": 3872820,
+      "before": "54301b81",
+      "after": "12001100",
+      "method": 43957,
+      "owner": [
+        "Lcom/waze/authentication/ai;",
+        "a",
+        "()Lcom/google/android/gms/auth/a/a/h;"
+      ],
+      "code": 3872804,
+      "registers": 4,
+      "words": 33,
+      "body_sha256": "b679b2cb4a008588f57c41bac2eeb52edbcb8e8d49cf826a4f5ead30f77e78eb"
+    },
+    {
+      "dex": "classes7.dex",
+      "offset": 5284146,
+      "before": "6200d77a330d3600",
+      "after": "6e1025cf0c000e00",
+      "method": 53326,
+      "owner": [
+        "Lcom/waze/uid/state_impl/b/n;",
+        "f",
+        "(Lcom/waze/uid/e/e;)V"
+      ],
+      "code": 5284124,
+      "registers": 14,
+      "words": 320,
+      "body_sha256": "b335fd588170039f3be18c5f2e5c1db117ac2641fe8c016977189d3ff40faa91"
+    }
+  ]
+}

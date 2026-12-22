@@ -1,6 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
 
 import com.github.luben.zstd.Zstd;
 
@@ -19,7 +18,7 @@ final class ApkPatchEngine {
 
     private static final String PATCH_ROOT = "patches/v16_primary/";
 
-    static File build(Context context, File stockApk, File outFile, boolean secondary,
+    static File build(PatchEnvironment context, File stockApk, File outFile, boolean secondary,
                       String appName, float scaleFactor, boolean bydLayout, boolean playerLeft, boolean autoResume,
                       int iconHue, boolean iconBadge, Progress progress) throws Exception {
         File primary = new File(outFile.getParentFile(), "primary_unsigned.apk");
@@ -38,7 +37,7 @@ final class ApkPatchEngine {
         return outFile;
     }
 
-    private static void buildPrimary(Context context, File stock, File output, float scaleFactor,
+    private static void buildPrimary(PatchEnvironment context, File stock, File output, float scaleFactor,
                                      boolean bydLayout, boolean playerLeft, boolean autoResume, int iconHue,
                                      boolean iconBadge, Progress progress) throws Exception {
         Map<String, PatchSpec> specs = loadSpecs(context);
@@ -76,7 +75,7 @@ final class ApkPatchEngine {
                         ByteArrayOutputStream merged = new ByteArrayOutputStream((int)spec.targetSize);
                         for (PatchChunk c : spec.chunks) {
                             byte[] dict = Arrays.copyOfRange(source, c.srcStart, c.srcEnd);
-                            byte[] patch = IoUtil.readAll(context.getAssets().open(PATCH_ROOT + c.asset));
+                            byte[] patch = IoUtil.readAll(context.openAsset(PATCH_ROOT + c.asset));
                             byte[] chunkOut = new byte[(int)c.targetSize];
                             long result = Zstd.decompressUsingDict(chunkOut, 0, patch, 0, patch.length, dict);
                             if (Zstd.isError(result) || result != chunkOut.length) {
@@ -87,7 +86,7 @@ final class ApkPatchEngine {
                         target = merged.toByteArray();
                         if (target.length != spec.targetSize) throw new IOException("Chunk size mismatch for " + name);
                     } else {
-                        byte[] patch = IoUtil.readAll(context.getAssets().open(PATCH_ROOT + spec.asset));
+                        byte[] patch = IoUtil.readAll(context.openAsset(PATCH_ROOT + spec.asset));
                         target = new byte[(int)spec.targetSize];
                         long result = Zstd.decompressUsingDict(target, 0, patch, 0, patch.length, source);
                         if (Zstd.isError(result) || result != target.length) {
@@ -173,7 +172,7 @@ final class ApkPatchEngine {
             }
             for (PatchSpec spec : specs.values()) {
                 if (!"add".equals(spec.op) || seen.contains(spec.name)) continue;
-                byte[] target = IoUtil.readAll(context.getAssets().open(PATCH_ROOT + spec.asset));
+                byte[] target = IoUtil.readAll(context.openAsset(PATCH_ROOT + spec.asset));
                 ZipEntry e = new ZipEntry(spec.name);
                 e.setMethod(spec.method);
                 writeEntry(zout, e, target);
@@ -183,7 +182,7 @@ final class ApkPatchEngine {
                     throw new IOException("Spotify input already contains reserved LHS helper DEX slot "
                             + PlayerPositionUtil.HOOK_DEX_ENTRY);
                 }
-                byte[] hookDex = IoUtil.readAll(context.getAssets().open(PlayerPositionUtil.HOOK_ASSET));
+                byte[] hookDex = IoUtil.readAll(context.openAsset(PlayerPositionUtil.HOOK_ASSET));
                 if (hookDex.length < 256 || hookDex[0] != 'd' || hookDex[1] != 'e' || hookDex[2] != 'x') {
                     throw new IOException("Generated LHS runtime hook DEX is missing or invalid");
                 }
@@ -322,9 +321,9 @@ final class ApkPatchEngine {
         progress.onProgress(secondary ? "Secondary package identity applied." : "App label applied.");
     }
 
-    private static Map<String, PatchSpec> loadSpecs(Context context) throws Exception {
+    private static Map<String, PatchSpec> loadSpecs(PatchEnvironment context) throws Exception {
         String json;
-        try (InputStream in = context.getAssets().open(PATCH_ROOT + "manifest.json")) {
+        try (InputStream in = context.openAsset(PATCH_ROOT + "manifest.json")) {
             json = new String(IoUtil.readAll(in), StandardCharsets.UTF_8);
         }
         JSONArray arr = new JSONArray(json);

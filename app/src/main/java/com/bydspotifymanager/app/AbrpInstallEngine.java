@@ -1,8 +1,6 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
-import android.os.Build;
-import android.util.DisplayMetrics;
+import com.bydmultipatcher.abrp.CerenceLanguageConfig;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -36,14 +34,64 @@ final class AbrpInstallEngine {
 
     private AbrpInstallEngine() {}
 
-    static List<File> prepareInstallBundle(Context context, File sourceApkm, File outputDir,
+    static List<File> prepareInstallBundle(PatchEnvironment context, File sourceApkm, File outputDir,
                                            boolean directBydBattery,
                                            boolean autoDayNightDefault,
                                            boolean nativeBydTts,
+                                           String cerenceLanguageTag,
+                                           Progress progress) throws Exception {
+        return prepareInstallBundle(context, sourceApkm, outputDir, directBydBattery,
+                autoDayNightDefault, nativeBydTts, cerenceLanguageTag, false, false, progress);
+    }
+
+    static List<File> prepareInstallBundle(PatchEnvironment context, File sourceApkm, File outputDir,
+                                           boolean directBydBattery,
+                                           boolean autoDayNightDefault,
+                                           boolean nativeBydTts,
+                                           String cerenceLanguageTag,
+                                           boolean disableGooglePlayServices,
+                                           boolean disableGoogleAnalytics,
+                                           Progress progress) throws Exception {
+        return prepareInstallBundle(context, sourceApkm, outputDir, directBydBattery,
+                autoDayNightDefault, nativeBydTts, cerenceLanguageTag,
+                disableGooglePlayServices, disableGoogleAnalytics, false, progress);
+    }
+
+    static List<File> prepareInstallBundle(PatchEnvironment context, File sourceApkm, File outputDir,
+                                           boolean directBydBattery,
+                                           boolean autoDayNightDefault,
+                                           boolean nativeBydTts,
+                                           String cerenceLanguageTag,
+                                           boolean disableGooglePlayServices,
+                                           boolean disableGoogleAnalytics,
+                                           boolean lightMap,
+                                           Progress progress) throws Exception {
+        return prepareInstallBundle(context, sourceApkm, outputDir, directBydBattery,
+                autoDayNightDefault, nativeBydTts, cerenceLanguageTag,
+                disableGooglePlayServices, disableGoogleAnalytics, lightMap, false, progress);
+    }
+
+    static List<File> prepareInstallBundle(PatchEnvironment context, File sourceApkm, File outputDir,
+                                           boolean directBydBattery,
+                                           boolean autoDayNightDefault,
+                                           boolean nativeBydTts,
+                                           String cerenceLanguageTag,
+                                           boolean disableGooglePlayServices,
+                                           boolean disableGoogleAnalytics,
+                                           boolean lightMap,
                                            boolean enableDebugLogging,
                                            Progress progress) throws Exception {
+        if (nativeBydTts) CerenceLanguageConfig.requireTag(cerenceLanguageTag);
         AbrpSourceValidator.Validation validation = AbrpSourceValidator.validateSource(sourceApkm);
         if (!validation.ok) throw new IllegalArgumentException(validation.detail);
+        if ((disableGooglePlayServices || disableGoogleAnalytics)
+                && !AbrpGoogleHermesPatch.supports(validation.profile)) {
+            throw new IllegalArgumentException("Google options require the verified original ABRP 7.1.12 / 6050");
+        }
+        if (lightMap && !AbrpPerformanceHermesPatch.supports(validation.profile)) {
+            throw new IllegalArgumentException("Light map requires the verified original ABRP 7.1.12 / 6050");
+        }
+        if (progress != null) progress.onProgress(validation.detail);
         if (!outputDir.exists() && !outputDir.mkdirs()) {
             throw new IllegalStateException("Cannot create ABRP install directory");
         }
@@ -54,14 +102,14 @@ final class AbrpInstallEngine {
             Set<String> selected = new LinkedHashSet<>();
             selected.add("base.apk");
 
-            String abiSplit = selectAbiSplit(bundle);
+            String abiSplit = selectAbiSplit(context, bundle);
             selected.add(abiSplit);
 
-            int deviceDensity = context.getResources().getDisplayMetrics().densityDpi;
+            int deviceDensity = context.targetDensityDpi();
             String densitySplit = selectDensitySplit(bundle, deviceDensity);
             selected.add(densitySplit);
 
-            Locale locale = context.getResources().getConfiguration().getLocales().get(0);
+            Locale locale = context.targetLocale();
             String languageSplit = selectLanguageSplit(bundle, locale);
             if (languageSplit != null) selected.add(languageSplit);
             if (!"split_config.en.apk".equals(languageSplit)
@@ -88,10 +136,15 @@ final class AbrpInstallEngine {
                             "Applying ABRP BYD layout, Android location compatibility"
                                     + (directBydBattery ? " and direct BYD battery data" : "")
                                     + (autoDayNightDefault ? " and Automatic Day/Night default" : "")
-                                    + (nativeBydTts ? " and BYD native Cerence TTS" : "")
+                                    + (nativeBydTts ? " and BYD native Cerence TTS (" + CerenceLanguageConfig.label(cerenceLanguageTag) + ")" : "")
+                                    + (disableGooglePlayServices ? " and disabling Google Play integrations" : "")
+                                    + (disableGoogleAnalytics ? " and disabling Firebase Analytics" : "")
+                                    + (lightMap ? " and disabling standard ABRP 3D buildings" : "")
                                     + (enableDebugLogging ? " and privacy-safe 5-minute debug logging" : "") + "…");
                     patched = new File(stage, "base.patched.apk");
-                    patchBaseApk(context, raw, patched, directBydBattery, autoDayNightDefault, nativeBydTts, enableDebugLogging);
+                    patchBaseApk(context, raw, patched, directBydBattery, autoDayNightDefault, nativeBydTts,
+                            cerenceLanguageTag, disableGooglePlayServices, disableGoogleAnalytics, lightMap,
+                            enableDebugLogging);
                     signingInput = patched;
                 }
 
@@ -118,21 +171,30 @@ final class AbrpInstallEngine {
         }
     }
 
-    private static void patchBaseApk(Context context, File input, File output, boolean directBydBattery,
-                                     boolean autoDayNightDefault, boolean nativeBydTts,
-                                     boolean enableDebugLogging) throws Exception {
+    private static void patchBaseApk(PatchEnvironment context, File input, File output, boolean directBydBattery,
+                                     boolean autoDayNightDefault, boolean nativeBydTts, String cerenceLanguageTag,
+                                     boolean disableGooglePlayServices, boolean disableGoogleAnalytics) throws Exception {
+        patchBaseApk(context, input, output, directBydBattery, autoDayNightDefault, nativeBydTts,
+                cerenceLanguageTag, disableGooglePlayServices, disableGoogleAnalytics, false, false);
+    }
+
+    private static void patchBaseApk(PatchEnvironment context, File input, File output, boolean directBydBattery,
+                                     boolean autoDayNightDefault, boolean nativeBydTts, String cerenceLanguageTag,
+                                     boolean disableGooglePlayServices, boolean disableGoogleAnalytics,
+                                     boolean lightMap, boolean enableDebugLogging) throws Exception {
         try (ZipFile source = new ZipFile(input);
              CountingOutputStream counted = new CountingOutputStream(new FileOutputStream(output));
              ZipOutputStream zip = new ZipOutputStream(counted)) {
+            AbrpVersionProfile profile = versionProfile(source);
             boolean manifestPatched = false;
             boolean bundlePatched = false;
             boolean mainApplicationDexPatched = false;
             boolean locationDexPatched = false;
             boolean ttsDexPatched = false;
             boolean hookNeeded = directBydBattery || nativeBydTts;
-            String debugDexName = hookNeeded ? "classes9.dex" : "classes8.dex";
-            if (hookNeeded && source.getEntry("classes8.dex") != null) {
-                throw new IllegalArgumentException("ABRP base.apk already contains classes8.dex; BYD Multi Patcher runtime hook slot is not free");
+            String debugDexName = debugDexEntry(profile, hookNeeded);
+            if (hookNeeded && source.getEntry(profile.hookDexEntry) != null) {
+                throw new IllegalArgumentException("ABRP base.apk already contains " + profile.hookDexEntry + "; BYD Multi Patcher runtime hook slot is not free");
             }
             if (enableDebugLogging && source.getEntry(debugDexName) != null) {
                 throw new IllegalArgumentException("ABRP base.apk already contains " + debugDexName
@@ -141,10 +203,12 @@ final class AbrpInstallEngine {
             for (Enumeration<? extends ZipEntry> entries = source.entries(); entries.hasMoreElements();) {
                 ZipEntry entry = entries.nextElement();
                 String name = entry.getName();
-                if (isV1Signature(name) || "stamp-cert-sha256".equals(name)) continue;
+                if (isV1Signature(name) || "stamp-cert-sha256".equals(name)
+                        || CerenceLanguageConfig.ZIP_ENTRY.equals(name)) continue;
                 byte[] data = IoUtil.readAll(source.getInputStream(entry));
                 if ("AndroidManifest.xml".equals(name)) {
                     data = AbrpPatchUtil.patchManifestForByd(data, directBydBattery, nativeBydTts);
+                    data = AbrpGooglePolicyUtil.patchManifest(data, disableGooglePlayServices, disableGoogleAnalytics);
                     if (enableDebugLogging) {
                         data = ManifestElementUtil.addApplicationProvider(
                                 data, DEBUG_PROVIDER, DEBUG_AUTHORITY, true);
@@ -152,16 +216,28 @@ final class AbrpInstallEngine {
                     manifestPatched = true;
                 } else if ("assets/index.android.bundle".equals(name)) {
                     data = AbrpPatchUtil.patchHermesBundle(data, autoDayNightDefault, nativeBydTts);
+                    data = AbrpGoogleHermesPatch.patch(data, profile, autoDayNightDefault, nativeBydTts,
+                            disableGooglePlayServices, disableGoogleAnalytics);
+                    data = AbrpPerformanceHermesPatch.patch(data, profile, autoDayNightDefault, nativeBydTts,
+                            disableGooglePlayServices, disableGoogleAnalytics, lightMap);
                     bundlePatched = true;
-                } else if ("classes3.dex".equals(name)) {
+                }
+                // Several patch targets share one DEX in newer originals. Apply all
+                // matching edits in order rather than treating them as alternatives.
+                if (profile.mainApplicationDexEntry.equals(name)) {
                     if (directBydBattery) data = AbrpDexUtil.makeMainApplicationSubclassable(data);
                     mainApplicationDexPatched = true;
-                } else if ("classes5.dex".equals(name)) {
+                }
+                if (profile.locationDexEntry.equals(name)) {
                     data = AbrpDexUtil.forceAndroidLocationManager(data);
                     locationDexPatched = true;
-                } else if ("classes7.dex".equals(name)) {
+                }
+                if (profile.ttsDexEntry.equals(name)) {
                     if (nativeBydTts) data = AbrpDexUtil.redirectTextToSpeechToByd(data);
                     ttsDexPatched = true;
+                }
+                if (disableGooglePlayServices && ("classes.dex".equals(name) || "classes2.dex".equals(name))) {
+                    data = AbrpGoogleNativePolicy.patchDex(name, data, true);
                 }
                 writeEntry(zip, counted.count, entry, data);
             }
@@ -169,22 +245,27 @@ final class AbrpInstallEngine {
                 throw new IllegalArgumentException("ABRP base.apk is missing required BYD display/location patch targets");
             }
 
+            if (nativeBydTts) {
+                ZipEntry language = new ZipEntry(CerenceLanguageConfig.ZIP_ENTRY);
+                language.setMethod(ZipEntry.DEFLATED);
+                writeEntry(zip, counted.count, language, CerenceLanguageConfig.encode(cerenceLanguageTag));
+            }
             if (hookNeeded) {
                 byte[] directDex;
-                try (InputStream in = context.getAssets().open("abrp_direct_hook/classes.dex")) {
+                try (InputStream in = context.openAsset(profile.hookAsset)) {
                     directDex = IoUtil.readAll(in);
                 }
                 if (directDex.length < 256 || directDex[0] != 'd' || directDex[1] != 'e' || directDex[2] != 'x') {
                     throw new IOException("Generated ABRP runtime hook DEX is missing or invalid");
                 }
-                ZipEntry directHook = new ZipEntry("classes8.dex");
+                ZipEntry directHook = new ZipEntry(profile.hookDexEntry);
                 directHook.setMethod(ZipEntry.DEFLATED);
                 writeEntry(zip, counted.count, directHook, directDex);
             }
 
             if (enableDebugLogging) {
                 byte[] debugDex;
-                try (InputStream in = context.getAssets().open(DEBUG_ASSET)) {
+                try (InputStream in = context.openAsset(DEBUG_ASSET)) {
                     debugDex = IoUtil.readAll(in);
                 }
                 if (debugDex.length < 256 || debugDex[0] != 'd' || debugDex[1] != 'e' || debugDex[2] != 'x') {
@@ -195,30 +276,63 @@ final class AbrpInstallEngine {
                 writeEntry(zip, counted.count, debugHook, debugDex);
             }
         }
-        verifyPatchedBase(output, directBydBattery, autoDayNightDefault, nativeBydTts, enableDebugLogging);
+        verifyPatchedBase(output, directBydBattery, autoDayNightDefault, nativeBydTts, cerenceLanguageTag,
+                disableGooglePlayServices, disableGoogleAnalytics, lightMap, enableDebugLogging);
     }
 
     private static void verifyPatchedBase(File output, boolean directBydBattery,
-                                          boolean autoDayNightDefault, boolean nativeBydTts,
-                                          boolean enableDebugLogging) throws Exception {
+                                          boolean autoDayNightDefault, boolean nativeBydTts, String cerenceLanguageTag) throws Exception {
+        verifyPatchedBase(output, directBydBattery, autoDayNightDefault, nativeBydTts,
+                cerenceLanguageTag, false, false);
+    }
+
+    private static void verifyPatchedBase(File output, boolean directBydBattery,
+                                          boolean autoDayNightDefault, boolean nativeBydTts, String cerenceLanguageTag,
+                                          boolean disableGooglePlayServices, boolean disableGoogleAnalytics) throws Exception {
+        verifyPatchedBase(output, directBydBattery, autoDayNightDefault, nativeBydTts, cerenceLanguageTag,
+                disableGooglePlayServices, disableGoogleAnalytics, false);
+    }
+
+    private static void verifyPatchedBase(File output, boolean directBydBattery,
+                                          boolean autoDayNightDefault, boolean nativeBydTts, String cerenceLanguageTag,
+                                          boolean disableGooglePlayServices, boolean disableGoogleAnalytics,
+                                          boolean lightMap) throws Exception {
+        verifyPatchedBase(output, directBydBattery, autoDayNightDefault, nativeBydTts, cerenceLanguageTag,
+                disableGooglePlayServices, disableGoogleAnalytics, lightMap, false);
+    }
+
+    private static void verifyPatchedBase(File output, boolean directBydBattery,
+                                          boolean autoDayNightDefault, boolean nativeBydTts, String cerenceLanguageTag,
+                                          boolean disableGooglePlayServices, boolean disableGoogleAnalytics,
+                                          boolean lightMap, boolean enableDebugLogging) throws Exception {
         if (!output.isFile() || output.length() < 1024) {
             throw new IOException("Patched ABRP base.apk was not created correctly");
         }
         try (ZipFile zip = new ZipFile(output)) {
             ZipEntry bundle = zip.getEntry("assets/index.android.bundle");
             ZipEntry manifest = zip.getEntry("AndroidManifest.xml");
-            ZipEntry classes3 = zip.getEntry("classes3.dex");
-            ZipEntry classes5 = zip.getEntry("classes5.dex");
-            ZipEntry classes7 = zip.getEntry("classes7.dex");
-            ZipEntry directHook = zip.getEntry("classes8.dex");
+            AbrpVersionProfile profile = versionProfile(zip);
+            ZipEntry mainApplicationDex = zip.getEntry(profile.mainApplicationDexEntry);
+            ZipEntry locationDex = zip.getEntry(profile.locationDexEntry);
+            ZipEntry ttsDex = zip.getEntry(profile.ttsDexEntry);
+            ZipEntry directHook = zip.getEntry(profile.hookDexEntry);
+            ZipEntry language = zip.getEntry(CerenceLanguageConfig.ZIP_ENTRY);
+            if (nativeBydTts) {
+                if (language == null) throw new IOException("Patched ABRP Cerence language asset is missing");
+                try (InputStream in = zip.getInputStream(language)) {
+                    if (!CerenceLanguageConfig.requireTag(cerenceLanguageTag).equals(CerenceLanguageConfig.read(in))) {
+                        throw new IOException("Patched ABRP Cerence language differs from selected language");
+                    }
+                }
+            } else if (language != null) throw new IOException("Unexpected Cerence language asset with native TTS disabled");
             boolean hookNeeded = directBydBattery || nativeBydTts;
-            String debugDexName = hookNeeded ? "classes9.dex" : "classes8.dex";
+            String debugDexName = debugDexEntry(profile, hookNeeded);
             ZipEntry debugHook = zip.getEntry(debugDexName);
-            if (bundle == null || manifest == null || classes3 == null || classes5 == null || classes7 == null
+            if (bundle == null || manifest == null || mainApplicationDex == null || locationDex == null || ttsDex == null
                     || (hookNeeded && directHook == null)
                     || (!hookNeeded && !enableDebugLogging && directHook != null)
                     || (enableDebugLogging && debugHook == null)
-                    || (!enableDebugLogging && zip.getEntry("classes9.dex") != null)) {
+                    || (!enableDebugLogging && zip.getEntry(debugDexEntry(profile, true)) != null)) {
                 throw new IOException("Patched ABRP base.apk is incomplete or has an unexpected BYD Multi Patcher runtime/debug DEX");
             }
             byte[] manifestBytes = IoUtil.readAll(zip.getInputStream(manifest));
@@ -229,17 +343,26 @@ final class AbrpInstallEngine {
                 throw new IOException("Expected " + expectedDebugProviders
                         + " ABRP debug provider(s), found " + debugProviders);
             }
-            AbrpPatchUtil.verifyPatchedHermes(IoUtil.readAll(zip.getInputStream(bundle)), autoDayNightDefault, nativeBydTts);
+            AbrpGooglePolicyUtil.verifyManifest(manifestBytes, disableGooglePlayServices, disableGoogleAnalytics);
+            AbrpPerformanceHermesPatch.normalizeAndVerify(IoUtil.readAll(zip.getInputStream(bundle)), profile,
+                    autoDayNightDefault, nativeBydTts, disableGooglePlayServices, disableGoogleAnalytics, lightMap);
             if (directBydBattery) {
-                AbrpDexUtil.verifyMainApplicationSubclassable(IoUtil.readAll(zip.getInputStream(classes3)));
+                AbrpDexUtil.verifyMainApplicationSubclassable(IoUtil.readAll(zip.getInputStream(mainApplicationDex)));
             }
-            AbrpDexUtil.verifyAndroidLocationManagerForced(IoUtil.readAll(zip.getInputStream(classes5)));
-            if (nativeBydTts) AbrpDexUtil.verifyTextToSpeechRedirect(IoUtil.readAll(zip.getInputStream(classes7)));
-            else AbrpDexUtil.verifyTextToSpeechStock(IoUtil.readAll(zip.getInputStream(classes7)));
+            AbrpDexUtil.verifyAndroidLocationManagerForced(IoUtil.readAll(zip.getInputStream(locationDex)));
+            if (nativeBydTts) AbrpDexUtil.verifyTextToSpeechRedirect(IoUtil.readAll(zip.getInputStream(ttsDex)));
+            else AbrpDexUtil.verifyTextToSpeechStock(IoUtil.readAll(zip.getInputStream(ttsDex)));
+            if (disableGooglePlayServices) {
+                for (String entry : new String[]{"classes.dex", "classes2.dex"}) {
+                    ZipEntry dex = zip.getEntry(entry);
+                    if (dex == null) throw new IOException("Missing Google policy DEX: " + entry);
+                    AbrpGoogleNativePolicy.verifyDex(entry, IoUtil.readAll(zip.getInputStream(dex)), true);
+                }
+            }
             if (hookNeeded) {
                 byte[] directDex = IoUtil.readAll(zip.getInputStream(directHook));
                 if (directDex.length < 256 || directDex[0] != 'd' || directDex[1] != 'e' || directDex[2] != 'x') {
-                    throw new IOException("Patched ABRP runtime classes8.dex is invalid");
+                    throw new IOException("Patched ABRP runtime " + profile.hookDexEntry + " is invalid");
                 }
             }
             if (enableDebugLogging) {
@@ -251,13 +374,32 @@ final class AbrpInstallEngine {
         }
     }
 
-    private static String selectAbiSplit(ZipFile bundle) {
-        for (String abi : Build.SUPPORTED_ABIS) {
+    /** The debug logger takes the first DEX slot after the runtime hook (or the hook slot itself when unused). */
+    private static String debugDexEntry(AbrpVersionProfile profile, boolean hookNeeded) {
+        if (!hookNeeded) return profile.hookDexEntry;
+        int hookIndex = Integer.parseInt(profile.hookDexEntry.replaceAll("\\D", ""));
+        return "classes" + (hookIndex + 1) + ".dex";
+    }
+
+    private static AbrpVersionProfile versionProfile(ZipFile zip) throws IOException {
+        ZipEntry manifest = zip.getEntry("AndroidManifest.xml");
+        if (manifest == null) throw new IOException("ABRP base.apk has no manifest");
+        Spotify89ManifestUtil.VersionInfo version;
+        try (InputStream input = zip.getInputStream(manifest)) {
+            version = Spotify89ManifestUtil.versionInfo(IoUtil.readAll(input));
+        }
+        AbrpVersionProfile profile = AbrpVersionProfile.find(version.name, version.code);
+        if (profile == null) throw new IOException("Unsupported ABRP base.apk version: " + version.name + " / " + version.code);
+        return profile;
+    }
+
+    private static String selectAbiSplit(PatchEnvironment context, ZipFile bundle) {
+        for (String abi : context.targetAbis()) {
             String candidate = "split_config." + abi.replace('-', '_') + ".apk";
             if (bundle.getEntry(candidate) != null) return candidate;
         }
         throw new IllegalArgumentException("ABRP APKM has no ABI split compatible with this device. Device ABIs: "
-                + Arrays.toString(Build.SUPPORTED_ABIS));
+                + Arrays.toString(context.targetAbis()));
     }
 
     private static String selectDensitySplit(ZipFile bundle, int deviceDensity) {
@@ -286,13 +428,13 @@ final class AbrpInstallEngine {
 
     private static String densityName(int density) {
         switch (density) {
-            case DisplayMetrics.DENSITY_LOW: return "ldpi";
-            case DisplayMetrics.DENSITY_MEDIUM: return "mdpi";
-            case DisplayMetrics.DENSITY_TV: return "tvdpi";
-            case DisplayMetrics.DENSITY_HIGH: return "hdpi";
-            case DisplayMetrics.DENSITY_XHIGH: return "xhdpi";
-            case DisplayMetrics.DENSITY_XXHIGH: return "xxhdpi";
-            case DisplayMetrics.DENSITY_XXXHIGH: return "xxxhdpi";
+            case 120: return "ldpi";
+            case 160: return "mdpi";
+            case 213: return "tvdpi";
+            case 240: return "hdpi";
+            case 320: return "xhdpi";
+            case 480: return "xxhdpi";
+            case 640: return "xxxhdpi";
             default: throw new IllegalArgumentException("Unsupported density " + density);
         }
     }
@@ -303,7 +445,7 @@ final class AbrpInstallEngine {
         return upper.matches("META-INF/[^/]+\\.(SF|RSA|DSA|EC)");
     }
 
-    private static final class CountingOutputStream extends FilterOutputStream {
+    static final class CountingOutputStream extends FilterOutputStream {
         long count;
         CountingOutputStream(OutputStream out) { super(out); }
         @Override public void write(int b) throws IOException { out.write(b); count++; }
@@ -314,7 +456,7 @@ final class AbrpInstallEngine {
     }
 
     /** Preserves four-byte APK alignment and 4096-byte alignment for stored native libraries. */
-    private static void writeEntry(ZipOutputStream zip, long currentOffset, ZipEntry template, byte[] data)
+    static void writeEntry(ZipOutputStream zip, long currentOffset, ZipEntry template, byte[] data)
             throws IOException {
         ZipEntry entry = new ZipEntry(template.getName());
         entry.setTime(template.getTime());

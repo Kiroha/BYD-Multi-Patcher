@@ -1,7 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
-import android.os.Build;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -126,7 +124,7 @@ final class ApkPatchEngine89 {
      * Extracts the APKM, patches base + split manifests/resources, signs every selected split,
      * and returns files ready for one PackageInstaller split-APK session.
      */
-    static List<File> buildSignedBundle(Context context, File sourceApkm, File outputDir,
+    static List<File> buildSignedBundle(PatchEnvironment context, File sourceApkm, File outputDir,
                                         boolean secondary, String appName,
                                         Spotify89ResourceUtil.FontPreset fontPreset, boolean rightPanel,
                                         boolean preventPortrait, boolean autoResume, boolean clusterBridge, int iconHue, boolean iconBadge,
@@ -145,7 +143,7 @@ final class ApkPatchEngine89 {
         try(ZipFile bundle=new ZipFile(sourceApkm)){
             List<String> allNames=new ArrayList<>();
             for(Enumeration<? extends ZipEntry> en=bundle.entries();en.hasMoreElements();){String n=en.nextElement().getName();if(n.endsWith(".apk")&&!n.contains("/"))allNames.add(n);}
-            String selectedAbi=chooseAbiSplit(allNames);
+            String selectedAbi=chooseAbiSplit(context, allNames);
             List<String> names=new ArrayList<>();
             for(String n:allNames){
                 if(isAbiSplit(n)&&!n.equals(selectedAbi))continue;
@@ -181,7 +179,7 @@ final class ApkPatchEngine89 {
         }catch(Exception e){deleteTree(stage);throw e;}
     }
 
-    private static Spotify89ResourceUtil.UiPatchResult patchBase(Context context, File sourceApk, File output,
+    private static Spotify89ResourceUtil.UiPatchResult patchBase(PatchEnvironment context, File sourceApk, File output,
                                                                   String targetPackage, String appName,
                                                                   Spotify89ResourceUtil.FontPreset fontPreset,
                                                                   boolean rightPanel, boolean preventPortrait, boolean autoResume,
@@ -217,7 +215,7 @@ final class ApkPatchEngine89 {
 
             byte[] autoDex;
             if(clusterBridge){
-                autoDex=Spotify89DexUtil.retargetAutoResumeDex(IoUtil.readAll(context.getAssets().open(CLUSTER_BRIDGE_ASSET)),targetPackage);
+                autoDex=Spotify89DexUtil.retargetAutoResumeDex(IoUtil.readAll(context.openAsset(CLUSTER_BRIDGE_ASSET)),targetPackage);
                 if(!autoResume){
                     autoDex=IoUtil.replaceSameLength(autoDex,"AIVI_CLUSTER_AUTOR=1".getBytes(StandardCharsets.US_ASCII),"AIVI_CLUSTER_AUTOR=0".getBytes(StandardCharsets.US_ASCII));
                     autoDex=DexUtil.repair(autoDex);
@@ -226,10 +224,10 @@ final class ApkPatchEngine89 {
                 byte[] clusterConfigMarker="AIVI_CLUSTER_AUTOR=".getBytes(StandardCharsets.US_ASCII);
                 if(autoDex.length<512||!contains(autoDex,clusterServiceMarker)||!contains(autoDex,clusterConfigMarker))throw new IOException("Generated direct BYD instrument-cluster relay DEX is missing or invalid");
             }else{
-                autoDex=Spotify89DexUtil.retargetAutoResumeDex(IoUtil.readAll(context.getAssets().open(AUTO_RESUME_ASSET)),targetPackage);
+                autoDex=Spotify89DexUtil.retargetAutoResumeDex(IoUtil.readAll(context.openAsset(AUTO_RESUME_ASSET)),targetPackage);
                 if(autoDex.length<512||!contains(autoDex,"AIVI-AutoResume".getBytes(StandardCharsets.US_ASCII)))throw new IOException("Generated robust AutoResume helper DEX is missing or invalid");
             }
-            byte[] ltrDex=rightPanel?Spotify89DexUtil.retargetHelperDex(IoUtil.readAll(context.getAssets().open("spotify89/ltr_frame.dex")),targetPackage):null;
+            byte[] ltrDex=rightPanel?Spotify89DexUtil.retargetHelperDex(IoUtil.readAll(context.openAsset("spotify89/ltr_frame.dex")),targetPackage):null;
             int pkgChanges=0,orientationChanges=0;
 
             try(CountingOutputStream counted=new CountingOutputStream(new FileOutputStream(output));ZipOutputStream zout=new ZipOutputStream(counted)){
@@ -296,9 +294,9 @@ final class ApkPatchEngine89 {
         }
     }
 
-    private static String chooseAbiSplit(List<String> names){
-        for(String abi:Build.SUPPORTED_ABIS){String candidate="split_config."+abi.replace('-','_')+".apk";if(names.contains(candidate))return candidate;}
-        throw new IllegalArgumentException("The Spotify 8.9 APKM has no ABI split compatible with this device. Device ABIs: "+Arrays.toString(Build.SUPPORTED_ABIS));
+    private static String chooseAbiSplit(PatchEnvironment context, List<String> names){
+        for(String abi:context.targetAbis()){String candidate="split_config."+abi.replace('-','_')+".apk";if(names.contains(candidate))return candidate;}
+        throw new IllegalArgumentException("The Spotify 8.9 APKM has no ABI split compatible with this device. Device ABIs: "+Arrays.toString(context.targetAbis()));
     }
 
     private static boolean isAbiSplit(String name){return "split_config.arm64_v8a.apk".equals(name)||"split_config.x86.apk".equals(name);}

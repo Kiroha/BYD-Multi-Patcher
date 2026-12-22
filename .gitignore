@@ -21,3 +21,13 @@ keystore.properties
 # Temporary / OS files
 Thumbs.db
 .DS_Store
+
+# Original/patched bundles and local test outputs - never commit
+*.apkm
+*.apks
+ABRP/
+Waze/
+
+# Generated caches
+graphify-out/
+__pycache__/

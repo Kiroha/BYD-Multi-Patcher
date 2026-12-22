@@ -1,6 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.util.TypedValue;
 
 final class ResourceScaler {
     private static final int RES_TABLE_TYPE = 0x0002;
@@ -20,6 +19,11 @@ final class ResourceScaler {
     // Both dp and sp values use the selected factor. The stock baseline is restored first,
     // including dimensions embedded inside TextAppearance/style resources, so every preset means
     // the selected percentage of the original Spotify value rather than 140% of an already enlarged v16 value.
+
+    // Exact Android Res_value complex format, independent of the Android runtime.
+    private static final float[] RADIX_MULTS = {
+            1.0f / 256, 1.0f / 32768, 1.0f / 8388608, 1.0f / 2147483648f
+    };
 
     private ResourceScaler() {}
 
@@ -135,13 +139,13 @@ final class ResourceScaler {
         if (valueOff < 0 || valueOff + 8 > data.length || u16(data, valueOff) < 8) return 0;
         if ((data[valueOff + 3] & 0xff) != TYPE_DIMENSION) return 0;
         int complex = i32(data, valueOff + 4);
-        int unit = complex & TypedValue.COMPLEX_UNIT_MASK;
-        float value = TypedValue.complexToFloat(complex);
+        int unit = complex & 0xf;
+        float value = ((complex & 0xffffff00) * RADIX_MULTS[(complex >> 4) & 3]);
         float abs = Math.abs(value);
         boolean scale;
-        if (unit == TypedValue.COMPLEX_UNIT_SP) {
+        if (unit == 2) {
             scale = abs > 0.01f && abs <= MAX_SP_TO_SCALE;
-        } else if (unit == TypedValue.COMPLEX_UNIT_DIP) {
+        } else if (unit == 1) {
             scale = abs > 0.01f && abs <= MAX_DIP_TO_SCALE;
         } else {
             scale = false;

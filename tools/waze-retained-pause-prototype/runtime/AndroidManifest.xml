@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.byd.wazepauseprobe">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+    <application android:label="Waze retained pause test" android:hasCode="true" />
+    <instrumentation android:name="com.byd.wazepauseprobe.RetainedPauseProbe" android:targetPackage="com.waze" android:functionalTest="true" />
+</manifest>

@@ -16,3 +16,9 @@ tasks.register('buildPatcherRelease') {
     description = 'Build BYD Multi Patcher release APK, including generated runtime hook DEX assets.'
     dependsOn ':app:assembleRelease'
 }
+
+tasks.register('buildPatcherWindows') {
+    group = 'build'
+    description = 'Build the portable Windows x64 desktop patcher distribution.'
+    dependsOn ':desktop:packageWindows'
+}

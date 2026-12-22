@@ -1,6 +1,7 @@
 package com.bydspotifymanager.app;
 
 import android.app.Activity;
+import com.bydmultipatcher.abrp.CerenceLanguageConfig;
 import android.content.*;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -17,6 +18,7 @@ import android.widget.*;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import com.google.android.material.switchmaterial.SwitchMaterial;
 
@@ -54,7 +56,10 @@ public class MainActivity extends AppCompatActivity {
             + "• Keeps the search drawer smaller when collapsed.\n"
             + "• Keeps drawers and report confirmation controls above the BYD navigation bar.";
 
-    private static final String WAZE24_USER_DESCRIPTION = WAZE_FEATURES_DESCRIPTION;
+    private static final String WAZE24_USER_DESCRIPTION =
+            "Waze 5.25.5.0 uses Android native location instead of Google Play Services for GPS and location checks. "
+            + "Android location permissions and GPS must remain enabled.\n\n"
+            + WAZE_FEATURES_DESCRIPTION;
 
     private static final String WAZE59_USER_DESCRIPTION =
             "Older Waze version — may run quicker on slower hardware.\n\n"
@@ -73,7 +78,9 @@ public class MainActivity extends AppCompatActivity {
     private RadioButton radio89PanelLeft, radio89PanelRight;
 
     private EditText editAppName;
-    private SwitchMaterial switchOptimise, switchBydLayout, switchAutoResume, switchBydClusterBridge, switchIconBadge, switch89PreventPortrait, switchWazeWide, switchWazeDisableAudio, switchWazeEv, switchWazeRemoveMic, switchWazeDebugLogging, switchAbrpDirectBattery, switchAbrpAutoDayNight, switchAbrpNativeTts, switchAbrpDebugLogging;
+    private Spinner spinnerAbrpTtsLanguage;
+    private boolean patchBusy;
+    private SwitchMaterial switchOptimise, switchBydLayout, switchAutoResume, switchBydClusterBridge, switchIconBadge, switch89PreventPortrait, switchWazeWide, switchWazeDisableAudio, switchWazeEv, switchWazeRemoveMic, switchWazeDisableGooglePlayServices, switchWazeDebugLogging, switchAbrpDirectBattery, switchAbrpAutoDayNight, switchAbrpNativeTts, switchAbrpDisableGooglePlayServices, switchAbrpDisableGoogleAnalytics, switchAbrpLightMap, switchAbrpDebugLogging;
     private Button btnPatchInstall, btnPatchSaveApkm, btnPrimaryInfo, btnSecondaryInfo, btnWazeInfo, btnAbrpInfo, btnBrowse, btnApkMirror, btnDiagnostics, btnRefresh;
     private SeekBar seekIconHue, seekInterfaceScale;
     private ImageView imgIconPreview;
@@ -153,10 +160,15 @@ public class MainActivity extends AppCompatActivity {
         switchWazeEv.setChecked(prefs.getBoolean("waze_enable_ev", true));
         switchWazeRemoveMic.setChecked(prefs.getBoolean("waze_remove_microphone", true));
         if (switchWazeDebugLogging != null) switchWazeDebugLogging.setChecked(false);
+        switchWazeDisableGooglePlayServices.setChecked(prefs.getBoolean("waze_disable_google_play_services", false));
         switchAbrpDirectBattery.setChecked(prefs.getBoolean("abrp_direct_battery", true));
         switchAbrpAutoDayNight.setChecked(prefs.getBoolean("abrp_auto_day_night_default", true));
         switchAbrpNativeTts.setChecked(prefs.getBoolean("abrp_native_tts", true));
         if (switchAbrpDebugLogging != null) switchAbrpDebugLogging.setChecked(false);
+        switchAbrpDisableGooglePlayServices.setChecked(prefs.getBoolean("abrp_disable_google_play_services", false));
+        switchAbrpDisableGoogleAnalytics.setChecked(prefs.getBoolean("abrp_disable_google_analytics", false));
+        switchAbrpLightMap.setChecked(prefs.getBoolean("abrp_light_map", false));
+        setupCerenceLanguage();
         setupActions();
         String selectedProfile = prefs.getString("selected_engine", "91");
         if ("waze".equals(selectedProfile)) selectedProfile = "waze24"; // migrate v2.1 preference
@@ -231,10 +243,15 @@ public class MainActivity extends AppCompatActivity {
         switchWazeEv = findViewById(R.id.switchWazeEv);
         switchWazeRemoveMic = findViewById(R.id.switchWazeRemoveMic);
         switchWazeDebugLogging = findViewById(R.id.switchWazeDebugLogging);
+        switchWazeDisableGooglePlayServices = findViewById(R.id.switchWazeDisableGooglePlayServices);
         switchAbrpDirectBattery = findViewById(R.id.switchAbrpDirectBattery);
         switchAbrpAutoDayNight = findViewById(R.id.switchAbrpAutoDayNight);
         switchAbrpNativeTts = findViewById(R.id.switchAbrpNativeTts);
         switchAbrpDebugLogging = findViewById(R.id.switchAbrpDebugLogging);
+        switchAbrpDisableGooglePlayServices = findViewById(R.id.switchAbrpDisableGooglePlayServices);
+        switchAbrpDisableGoogleAnalytics = findViewById(R.id.switchAbrpDisableGoogleAnalytics);
+        switchAbrpLightMap = findViewById(R.id.switchAbrpLightMap);
+        spinnerAbrpTtsLanguage = findViewById(R.id.spinnerAbrpTtsLanguage);
         seekIconHue = findViewById(R.id.seekIconHue);
         seekInterfaceScale = findViewById(R.id.seekInterfaceScale);
         imgIconPreview = findViewById(R.id.imgIconPreview);
@@ -262,6 +279,36 @@ public class MainActivity extends AppCompatActivity {
         applyWazeStaticText();
     }
 
+    private void setupCerenceLanguage() {
+        String[] tags = CerenceLanguageConfig.tags();
+        List<String> labels = new ArrayList<>(Arrays.asList(CerenceLanguageConfig.labels()));
+        String saved = prefs.getString("abrp_cerence_language", CerenceLanguageConfig.DEFAULT_TAG);
+        int selected = Arrays.asList(tags).indexOf(saved);
+        if (selected < 0) {
+            // Preserve invalid/obsolete preferences visibly; require an explicit choice.
+            labels.add("Unsupported language: " + saved);
+            selected = labels.size() - 1;
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerAbrpTtsLanguage.setAdapter(adapter);
+        spinnerAbrpTtsLanguage.setSelection(selected);
+        spinnerAbrpTtsLanguage.setEnabled(switchAbrpNativeTts.isChecked());
+        spinnerAbrpTtsLanguage.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position < tags.length) prefs.edit().putString("abrp_cerence_language", tags[position]).apply();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    }
+
+    private String selectedCerenceLanguageTag() {
+        int position = spinnerAbrpTtsLanguage.getSelectedItemPosition();
+        String[] tags = CerenceLanguageConfig.tags();
+        if (position < 0 || position >= tags.length) throw new IllegalArgumentException("Choose a supported Cerence language before patching ABRP.");
+        return CerenceLanguageConfig.requireTag(tags[position]);
+    }
+
     private void setupActions() {
         btnBrowse.setOnClickListener(v -> BrowseChoiceDialog.show(this, currentAccent(),
                 "Looking for " + currentSourceDescription(),
@@ -277,12 +324,20 @@ public class MainActivity extends AppCompatActivity {
         btnSecondaryInfo.setOnClickListener(v -> openAppInfo(currentSecondaryPackage()));
         btnWazeInfo.setOnClickListener(v -> openAppInfo(BuildConfigData.WAZE_PACKAGE));
         btnAbrpInfo.setOnClickListener(v -> openAppInfo(BuildConfigData.ABRP_PACKAGE));
+        switchAbrpDisableGooglePlayServices.setOnCheckedChangeListener((buttonView, checked) ->
+                prefs.edit().putBoolean("abrp_disable_google_play_services", checked).apply());
+        switchAbrpDisableGoogleAnalytics.setOnCheckedChangeListener((buttonView, checked) ->
+                prefs.edit().putBoolean("abrp_disable_google_analytics", checked).apply());
+        switchAbrpLightMap.setOnCheckedChangeListener((buttonView, checked) ->
+                prefs.edit().putBoolean("abrp_light_map", checked).apply());
         switchAbrpDirectBattery.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean("abrp_direct_battery", isChecked).apply());
         switchAbrpAutoDayNight.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean("abrp_auto_day_night_default", isChecked).apply());
-        switchAbrpNativeTts.setOnCheckedChangeListener((buttonView, isChecked) ->
-                prefs.edit().putBoolean("abrp_native_tts", isChecked).apply());
+        switchAbrpNativeTts.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean("abrp_native_tts", isChecked).apply();
+            spinnerAbrpTtsLanguage.setEnabled(!patchBusy && isChecked);
+        });
         switchBydClusterBridge.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit().putBoolean("spotify_byd_cluster", isChecked).remove("spotify89_byd_cluster_test").apply();
             if (!loadingSlotUi) applyClusterBridgeUi();
@@ -324,6 +379,9 @@ public class MainActivity extends AppCompatActivity {
         });
         switchWazeRemoveMic.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!loadingWazeUi) prefs.edit().putBoolean("waze_remove_microphone", isChecked).apply();
+        });
+        switchWazeDisableGooglePlayServices.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!loadingWazeUi) prefs.edit().putBoolean("waze_disable_google_play_services", isChecked).apply();
         });
         btnPatchInstall.setOnClickListener(v -> patchAndInstall());
         btnPatchSaveApkm.setOnClickListener(v -> patchAndSaveApkm());
@@ -372,16 +430,16 @@ public class MainActivity extends AppCompatActivity {
                 switchAbrpDebugLogging.setEnabled(true);
             }
             txtSelectedSlotTitle.setText("ABRP");
-            txtSourceVersion.setText("Original ABRP " + BuildConfigData.ABRP_SUPPORTED_VERSION + " file (.apkm)");
+            txtSourceVersion.setText("Original ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " file (.apkm)");
             btnBrowse.setText("CHOOSE FILE");
             sourceApk = sourceFileForProfile("abrp");
             clearIconPreviews();
             refreshPackages();
-            if (resetProgress) showProgress(0, "READY", "Choose the original ABRP 7.1.7 file, then install the patched version.");
+            if (resetProgress) showProgress(0, "READY", "Choose the original ABRP 7.1.7 / 7.1.8 / 7.1.12 file, then install the patched version.");
             if (sourceApk.isFile()) validateStoredSource();
             else {
                 setCurrentSourceValid(false);
-                txtSourceStatus.setText("Choose the ABRP 7.1.7 file to start.");
+                txtSourceStatus.setText("Choose the ABRP 7.1.7 / 7.1.8 / 7.1.12 file to start.");
             }
             updatePatchButton();
             return;
@@ -487,7 +545,9 @@ public class MainActivity extends AppCompatActivity {
         SwitchMaterial[] switches = {
                 switchOptimise, switchBydLayout, switchAutoResume, switchIconBadge, switchBydClusterBridge,
                 switch89PreventPortrait, switchWazeWide, switchWazeDisableAudio, switchWazeEv, switchWazeRemoveMic,
-                switchAbrpDirectBattery, switchAbrpAutoDayNight, switchAbrpNativeTts
+                switchWazeDisableGooglePlayServices,
+                switchAbrpDirectBattery, switchAbrpAutoDayNight, switchAbrpNativeTts,
+                switchAbrpDisableGooglePlayServices, switchAbrpDisableGoogleAnalytics, switchAbrpLightMap
         };
         for (SwitchMaterial sw : switches) {
             if (sw != null) {
@@ -815,8 +875,14 @@ public class MainActivity extends AppCompatActivity {
         File dir = new File(getFilesDir(), "source");
         if ("waze24".equals(profile) || "waze".equals(profile)) return new File(dir, "waze_source.apkm");
         if ("waze59".equals(profile)) return new File(dir, "waze_5.9.5.4.apkm");
+        // Keep the stored-source path so existing selected 7.1.7 originals remain available.
         if ("abrp".equals(profile)) return new File(dir, "abrp_7.1.7.apkm");
         return new File(dir, "89".equals(profile) ? "spotify_8.9.76.538.apkm" : "spotify_9.1.82.2161.apkm");
+    }
+
+    private volatile AbrpVersionProfile abrpSourceProfile;
+    private AbrpVersionProfile abrpTargetProfile() {
+        return abrpSourceProfile == null ? AbrpVersionProfile.VERSION_7112 : abrpSourceProfile;
     }
 
     private String currentProfileCode() {
@@ -839,16 +905,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String currentTargetVersion() {
-        if (engineAbrp) return BuildConfigData.ABRP_SUPPORTED_VERSION;
+        if (engineAbrp) return abrpTargetProfile().versionName;
         if (engineWaze59) return BuildConfigData.WAZE59_SUPPORTED_VERSION;
-        if (engineWaze) return BuildConfigData.WAZE_SUPPORTED_VERSION;
+        if (engineWaze) return wazeTargetVersion();
         return engine89 ? BuildConfigData.V89_SUPPORTED_VERSION : BuildConfigData.SUPPORTED_VERSION;
     }
 
     private long currentTargetVersionCode() {
-        if (engineAbrp) return BuildConfigData.ABRP_SUPPORTED_VERSION_CODE;
+        if (engineAbrp) return abrpTargetProfile().versionCode;
         if (engineWaze59) return BuildConfigData.WAZE59_SUPPORTED_VERSION_CODE;
-        if (engineWaze) return BuildConfigData.WAZE_SUPPORTED_VERSION_CODE;
+        if (engineWaze) return wazeTargetVersionCode();
         return engine89 ? BuildConfigData.V89_SUPPORTED_VERSION_CODE : BuildConfigData.SUPPORTED_VERSION_CODE;
     }
 
@@ -895,6 +961,17 @@ public class MainActivity extends AppCompatActivity {
         else if ("waze24".equals(profile) || "waze".equals(profile)) waze24SourceValidation = validation;
     }
 
+    /** The main Waze profile accepts 5.25.5.0 (default target) and the exact 5.24.0.1. */
+    private String wazeTargetVersion() {
+        WazePatchEngine.Validation source = waze24SourceValidation;
+        return source != null && source.ok ? source.versionName : BuildConfigData.WAZE_LATEST_VERSION;
+    }
+
+    private long wazeTargetVersionCode() {
+        WazePatchEngine.Validation source = waze24SourceValidation;
+        return source != null && source.ok ? source.versionCode : BuildConfigData.WAZE_LATEST_VERSION_CODE;
+    }
+
     private boolean isSupportedWazeVersion(WazePatchEngine.Validation validation, String profile) {
         if (validation == null || !validation.ok) return false;
         if ("waze59".equals(profile)) {
@@ -902,6 +979,8 @@ public class MainActivity extends AppCompatActivity {
                     && validation.versionCode == BuildConfigData.WAZE59_SUPPORTED_VERSION_CODE
                     && validation.exactPatchProfile;
         }
+        if (validation.tested && BuildConfigData.WAZE_LATEST_VERSION.equals(validation.versionName)
+                && validation.versionCode == BuildConfigData.WAZE_LATEST_VERSION_CODE) return true;
         return BuildConfigData.WAZE_SUPPORTED_VERSION.equals(validation.versionName)
                 && validation.versionCode == BuildConfigData.WAZE_SUPPORTED_VERSION_CODE
                 && validation.exactPatchProfile;
@@ -919,7 +998,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyWazeStaticText() {
-        String wazeTitle = engineWaze59 ? "WAZE 5.9 · OLDER / LIGHTER" : "WAZE 5.24";
+        String wazeTitle = engineWaze59 ? "WAZE 5.9 · OLDER / LIGHTER" : "WAZE 5.25 / 5.24";
         if (txtWazeProfileTitle != null) txtWazeProfileTitle.setText(wazeTitle);
         if (txtWazeSettingsTitle != null) txtWazeSettingsTitle.setText(wazeTitle);
         if (txtWazeWideDetails != null) txtWazeWideDetails.setText(engineWaze59 ? WAZE59_USER_DESCRIPTION : WAZE24_USER_DESCRIPTION);
@@ -934,7 +1013,7 @@ public class MainActivity extends AppCompatActivity {
         final File target = sourceFileForProfile(profile);
         final boolean waze = isWazeProfileCode(profile);
         final boolean abrp = "abrp".equals(profile);
-        final String product = abrp ? "ABRP 7.1.7 file"
+        final String product = abrp ? "ABRP 7.1.7 / 7.1.8 / 7.1.12 file"
                 : (waze ? "Waze APKM" : ("89".equals(profile) ? "Spotify 8.9 APKM" : "Spotify 9.1 APKM"));
         setBusy(true, "Copying selected " + product + "…");
         showIndeterminate("VERIFYING SOURCE", "Copying and checking " + product + "…");
@@ -985,7 +1064,8 @@ public class MainActivity extends AppCompatActivity {
                 if (abrp) {
                     AbrpSourceValidator.Validation validation = AbrpSourceValidator.validateSource(tmp);
                     if (!validation.ok) { tmp.delete(); throw new IllegalArgumentException(validation.detail); }
-                    detail = "✓ Correct ABRP 7.1.7 file selected";
+                    abrpSourceProfile = validation.profile;
+                    detail = "✓ " + validation.detail;
                 } else if (waze) {
                     WazePatchEngine.Validation validation = WazePatchEngine.validateSource(tmp);
                     if (!validation.ok) { tmp.delete(); throw new IllegalArgumentException(validation.detail); }
@@ -1030,6 +1110,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                 });
             } catch (Exception e) {
+                if (abrp) abrpSourceProfile = null;
                 if (waze) setWazeValidation(profile, null);
                 setSourceValid(profile, false);
                 runOnUiThread(() -> {
@@ -1049,9 +1130,10 @@ public class MainActivity extends AppCompatActivity {
         final String profile = currentProfileCode();
         final File target = sourceFileForProfile(profile);
         if (!target.isFile()) {
+            if ("abrp".equals(profile)) abrpSourceProfile = null;
             if (isWazeProfileCode(profile)) setWazeValidation(profile, null);
             setSourceValid(profile, false);
-            txtSourceStatus.setText(engineAbrp ? "Choose the ABRP 7.1.7 file to start."
+            txtSourceStatus.setText(engineAbrp ? "Choose the ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " file to start."
                     : (isWazeProfile() ? "No Waze " + currentTargetVersion() + " APKM selected."
                     : (engine89 ? "No Spotify 8.9 APKM selected" : "No Spotify 9.1 APKM selected")));
             return;
@@ -1063,7 +1145,8 @@ public class MainActivity extends AppCompatActivity {
                 if ("abrp".equals(profile)) {
                     AbrpSourceValidator.Validation v = AbrpSourceValidator.validateSource(target);
                     valid = v.ok;
-                    detail = v.ok ? "✓ Correct ABRP 7.1.7 file selected" : "✕ " + v.detail;
+                    abrpSourceProfile = v.profile;
+                    detail = v.ok ? "✓ " + v.detail : "✕ " + v.detail;
                 } else if (isWazeProfileCode(profile)) {
                     WazePatchEngine.Validation v = WazePatchEngine.validateSource(target);
                     valid = v.ok && isSupportedWazeVersion(v, profile);
@@ -1086,6 +1169,7 @@ public class MainActivity extends AppCompatActivity {
                     detail = v.ok ? "✓ Stored " + v.detail : "✕ " + v.detail;
                 }
             } catch (Exception e) {
+                if ("abrp".equals(profile)) abrpSourceProfile = null;
                 if (isWazeProfileCode(profile)) setWazeValidation(profile, null);
                 detail = "Source check failed: " + e.getMessage();
             }
@@ -1125,7 +1209,7 @@ public class MainActivity extends AppCompatActivity {
     private void patchAndInstall() {
         if (!currentSourceValid()) {
             String needed = engineAbrp
-                    ? "Choose the original ABRP 7.1.7 file first."
+                    ? "Choose the original ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " file first."
                     : isWazeProfile()
                     ? "Select a valid Waze " + currentTargetVersion() + " APKM for this profile first."
                     : "Select and verify the supported Spotify " + (engine89 ? "8.9" : "9.1") + " APKM first.";
@@ -1141,7 +1225,7 @@ public class MainActivity extends AppCompatActivity {
         if (engineAbrp) {
             PackageInfo installed = installedPackageInfo(BuildConfigData.ABRP_PACKAGE);
             if (installed != null && (!isSignedByManager(BuildConfigData.ABRP_PACKAGE)
-                    || installed.getLongVersionCode() > BuildConfigData.ABRP_SUPPORTED_VERSION_CODE)) {
+                    || installed.getLongVersionCode() > abrpTargetProfile().versionCode)) {
                 showAbrpReinstallDialog(installed);
                 return;
             }
@@ -1176,7 +1260,7 @@ public class MainActivity extends AppCompatActivity {
     private void patchAndSaveApkm() {
         if (!currentSourceValid()) {
             String needed = engineAbrp
-                    ? "Choose the original ABRP 7.1.7 APKM first."
+                    ? "Choose the original ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " APKM first."
                     : isWazeProfile()
                     ? "Select a valid Waze " + currentTargetVersion() + " APKM first."
                     : "Select and verify the supported Spotify " + (engine89 ? "8.9" : "9.1") + " APKM first.";
@@ -1212,6 +1296,30 @@ public class MainActivity extends AppCompatActivity {
         if (engine89) patchAndInstall89(); else patchAndInstall91();
     }
 
+    private boolean supportsWazeGoogleOptions(WazePatchEngine.Validation source) {
+        return source != null && source.ok && source.tested && source.exactPatchProfile
+                && BuildConfigData.WAZE_LATEST_VERSION.equals(source.versionName)
+                && source.versionCode == BuildConfigData.WAZE_LATEST_VERSION_CODE;
+    }
+
+    private void updateWazeGoogleOptions() {
+        boolean supported = supportsWazeGoogleOptions(waze24SourceValidation);
+        if (waze24SourceValidation != null && !supported) switchWazeDisableGooglePlayServices.setChecked(false);
+        switchWazeDisableGooglePlayServices.setEnabled(!patchBusy && supported && !engineWaze59);
+    }
+
+    private void updateAbrpGoogleOptions() {
+        boolean supported = abrpSourceProfile == AbrpVersionProfile.VERSION_7112;
+        if (abrpSourceProfile != null && !supported) {
+            switchAbrpDisableGooglePlayServices.setChecked(false);
+            switchAbrpDisableGoogleAnalytics.setChecked(false);
+            switchAbrpLightMap.setChecked(false);
+        }
+        switchAbrpDisableGooglePlayServices.setEnabled(!patchBusy && supported);
+        switchAbrpDisableGoogleAnalytics.setEnabled(!patchBusy && supported);
+        switchAbrpLightMap.setEnabled(!patchBusy && supported);
+    }
+
     private void patchAndInstallAbrp() { patchAbrp(false); }
 
     private void patchAbrp(boolean saveOnly) {
@@ -1220,10 +1328,30 @@ public class MainActivity extends AppCompatActivity {
         final boolean autoDayNightDefault = switchAbrpAutoDayNight != null && switchAbrpAutoDayNight.isChecked();
         final boolean nativeBydTts = switchAbrpNativeTts != null && switchAbrpNativeTts.isChecked();
         final boolean enableDebugLogging = switchAbrpDebugLogging != null && switchAbrpDebugLogging.isChecked();
+        final boolean disableGooglePlayServices = switchAbrpDisableGooglePlayServices.isChecked();
+        final boolean disableGoogleAnalytics = switchAbrpDisableGoogleAnalytics.isChecked();
+        final boolean lightMap = switchAbrpLightMap.isChecked();
+        if (lightMap && abrpSourceProfile != AbrpVersionProfile.VERSION_7112) {
+            Toast.makeText(this, "La carte allégée nécessite le bundle ABRP 7.1.12 vérifié.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if ((disableGooglePlayServices || disableGoogleAnalytics) && abrpSourceProfile != AbrpVersionProfile.VERSION_7112) {
+            Toast.makeText(this, "Les options Google nécessitent le bundle ABRP 7.1.12 vérifié.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String cerenceLanguageTag;
+        try {
+            cerenceLanguageTag = nativeBydTts ? selectedCerenceLanguageTag() : CerenceLanguageConfig.DEFAULT_TAG;
+        } catch (IllegalArgumentException invalid) {
+            Toast.makeText(this, invalid.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String cerenceLanguageLabel = CerenceLanguageConfig.label(cerenceLanguageTag);
         String abrpPatchSummary = (saveOnly ? "Preparing ABRP APKM export" : "Preparing ABRP display & location improvements")
                 + (directBydBattery ? ", direct BYD battery data" : "")
                 + (autoDayNightDefault ? ", Automatic Day/Night default" : "")
-                + (nativeBydTts ? ", BYD native multilingual Cerence TTS" : "")
+                + (lightMap ? ", standard map without 3D buildings" : "")
+                + (nativeBydTts ? ", BYD native multilingual Cerence TTS (default " + cerenceLanguageLabel + ")" : "")
                 + (enableDebugLogging ? ", privacy-safe 5-minute debug log" : "") + "…";
         setBusy(true, abrpPatchSummary);
         showProgress(5, "PREPARING", "Checking which ABRP files this device needs…");
@@ -1233,21 +1361,25 @@ public class MainActivity extends AppCompatActivity {
                 deleteTree(work);
                 if (!work.mkdirs()) throw new IOException("Cannot create ABRP build directory");
                 File extractedDir = new File(work, "apks");
-                List<File> signedApks = AbrpInstallEngine.prepareInstallBundle(this, source, extractedDir,
-                        directBydBattery, autoDayNightDefault, nativeBydTts, enableDebugLogging, this::postPatchDetail);
+                List<File> signedApks = AbrpInstallEngine.prepareInstallBundle(new AndroidPatchEnvironment(MainActivity.this), source, extractedDir,
+                        directBydBattery, autoDayNightDefault, nativeBydTts, cerenceLanguageTag, disableGooglePlayServices,
+                        disableGoogleAnalytics, lightMap, enableDebugLogging, this::postPatchDetail);
                 String readyDetail = "Display/location fixes are ready"
                         + (directBydBattery ? ", with direct BYD battery injection" : "")
                         + (autoDayNightDefault ? ", and fresh-install Automatic Day/Night appearance" : "")
-                        + (nativeBydTts ? ", and BYD native Cerence TTS with installed voice selection" : "")
+                        + (lightMap ? ", standard map without 3D buildings (satellite/custom styles unchanged)" : "")
+                        + (nativeBydTts ? ", and BYD native Cerence TTS (default " + cerenceLanguageLabel + ", installed voices selectable)" : "")
                         + (enableDebugLogging ? ", and privacy-safe startup diagnostics" : "") + ".";
                 showProgressFromWorker(90, "ABRP PATCH READY", readyDetail);
                 if (saveOnly) {
                     showProgressFromWorker(95, "SAVING APKM", "Saving patched ABRP APKM to Downloads/BYD-Multi-Patcher…");
                     String savedPath = PatchedBundleArchive.saveApkmToDownloads(this, source, signedApks, null,
-                            "ABRP", BuildConfigData.ABRP_SUPPORTED_VERSION, BuildConfigData.ABRP_PACKAGE,
+                            "ABRP", abrpTargetProfile().versionName, BuildConfigData.ABRP_PACKAGE,
                             enableDebugLogging ? "DEBUG-byd" : "byd", "ABRP",
                             "directBattery=" + directBydBattery + ";autoDayNight=" + autoDayNightDefault
-                                    + ";nativeTts=" + nativeBydTts + ";debug5min=" + enableDebugLogging);
+                                    + ";nativeTts=" + nativeBydTts + ";cerence=" + cerenceLanguageTag
+                                    + ";noGooglePlay=" + disableGooglePlayServices + ";noAnalytics=" + disableGoogleAnalytics
+                                    + ";lightMap=" + lightMap + ";debug5min=" + enableDebugLogging);
                     runOnUiThread(() -> {
                         setBusy(false, "Patched APKM saved: " + savedPath);
                         showProgress(100, "APKM SAVED", savedPath);
@@ -1282,6 +1414,11 @@ public class MainActivity extends AppCompatActivity {
         final boolean enableEvFeatures = switchWazeEv.isChecked();
         final boolean removeMicrophoneButton = switchWazeRemoveMic.isChecked();
         final boolean enableDebugLogging = isWazeProfile() && switchWazeDebugLogging.isChecked();
+        final boolean disableGooglePlayServices = engineWaze && !engineWaze59 && switchWazeDisableGooglePlayServices.isChecked();
+        if (disableGooglePlayServices && !supportsWazeGoogleOptions(validation)) {
+            Toast.makeText(this, "La compatibilité sans Google Play Services nécessite Waze 5.25.5.0 vérifié.", Toast.LENGTH_LONG).show();
+            return;
+        }
         setBusy(true, saveOnly ? "Starting Waze patch for APKM export…" : "Starting Waze wide-screen patch…");
         showProgress(5, "PREPARING", "Opening supported Waze " + validation.displayVersion() + "…");
         worker.execute(() -> {
@@ -1291,8 +1428,9 @@ public class MainActivity extends AppCompatActivity {
                 if (!work.mkdirs()) throw new IOException("Cannot create Waze build directory");
                 File signedDir = new File(work, "signed");
                 runOnUiThread(() -> showIndeterminate("PATCHING WAZE", "Applying wide-screen display optimisations…"));
-                List<File> signedApks = WazePatchEngine.buildSignedBundle(this, source, signedDir, false,
-                        disableAudioPlayerControls, enableEvFeatures, removeMicrophoneButton, enableDebugLogging, message -> {
+                List<File> signedApks = WazePatchEngine.buildSignedBundle(new AndroidPatchEnvironment(MainActivity.this), source, signedDir, false,
+                        disableAudioPlayerControls, enableEvFeatures, removeMicrophoneButton, disableGooglePlayServices,
+                        enableDebugLogging, message -> {
                     String cleaned = message;
                     if (cleaned != null && cleaned.startsWith("Compatibility mode · Waze ")) {
                         cleaned = "Supported Waze " + validation.displayVersion() + " · applying wide-screen patch…";
@@ -1307,7 +1445,7 @@ public class MainActivity extends AppCompatActivity {
                             enableDebugLogging ? "DEBUG-byd-wide" : "byd-wide", "Waze",
                             "wide=true;disableAudio=" + disableAudioPlayerControls
                                     + ";removeMic=" + removeMicrophoneButton + ";ev=" + enableEvFeatures
-                                    + ";debug5min=" + enableDebugLogging);
+                                    + ";noGooglePlay=" + disableGooglePlayServices + ";debug5min=" + enableDebugLogging);
                     runOnUiThread(() -> {
                         setBusy(false, "Patched APKM saved: " + savedPath);
                         showProgress(100, "APKM SAVED", savedPath);
@@ -1349,7 +1487,7 @@ public class MainActivity extends AppCompatActivity {
                 if (!work.mkdirs()) throw new IOException("Cannot create 9.1 build directory");
                 File signedDir = new File(work, "signed");
                 runOnUiThread(() -> showIndeterminate("PATCHING SPOTIFY 9.1", "Applying Spotify 9.1 settings to the APKM bundle…"));
-                List<File> signedApks = ApkPatchEngine91.buildSignedBundle(this, source, signedDir, secondary, finalAppName,
+                List<File> signedApks = ApkPatchEngine91.buildSignedBundle(new AndroidPatchEnvironment(MainActivity.this), source, signedDir, secondary, finalAppName,
                         scaleFactor, bydLayout, playerLeft, autoResume, clusterBridge, iconHue, iconBadge, this::postPatchDetail);
                 showProgressFromWorker(88, "SIGNING COMPLETE", "Spotify 9.1 base and compatible splits signed with one local certificate.");
                 File dm = null;
@@ -1413,7 +1551,7 @@ public class MainActivity extends AppCompatActivity {
                 if (!work.mkdirs()) throw new IOException("Cannot create 8.9 build directory");
                 File signedDir = new File(work, "signed");
                 runOnUiThread(() -> showIndeterminate("PATCHING SPOTIFY 8.9", "Applying Spotify 8.9 settings to the APKM bundle…"));
-                List<File> signedApks = ApkPatchEngine89.buildSignedBundle(this, source, signedDir, secondary, finalAppName,
+                List<File> signedApks = ApkPatchEngine89.buildSignedBundle(new AndroidPatchEnvironment(MainActivity.this), source, signedDir, secondary, finalAppName,
                         fontPreset, rightPanel, preventPortrait, autoResume, clusterBridge, iconHue, iconBadge, this::postPatchDetail);
                 showProgressFromWorker(91, "SIGNING COMPLETE", "Spotify 8.9 base and compatible splits signed with one local certificate.");
                 if (saveOnly) {
@@ -1520,6 +1658,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updatePatchButton() {
+        updateAbrpGoogleOptions();
+        updateWazeGoogleOptions();
         if (btnPatchInstall == null) return;
         if (btnPatchSaveApkm != null) {
             btnPatchSaveApkm.setVisibility(View.VISIBLE);
@@ -1528,13 +1668,13 @@ public class MainActivity extends AppCompatActivity {
         if (engineAbrp) {
             PackageInfo installed = installedPackageInfo(BuildConfigData.ABRP_PACKAGE);
             if (!currentSourceValid()) {
-                btnPatchInstall.setText("SELECT ABRP 7.1.7 APKM");
+                btnPatchInstall.setText("SELECT ABRP 7.1.7 / 7.1.8 / 7.1.12 APKM");
             } else if (installed == null) {
-                btnPatchInstall.setText("INSTALL ABRP 7.1.7");
-            } else if (installed.getLongVersionCode() == BuildConfigData.ABRP_SUPPORTED_VERSION_CODE) {
-                btnPatchInstall.setText("REINSTALL ABRP 7.1.7");
-            } else if (installed.getLongVersionCode() < BuildConfigData.ABRP_SUPPORTED_VERSION_CODE) {
-                btnPatchInstall.setText("UPDATE TO ABRP 7.1.7");
+                btnPatchInstall.setText("INSTALL ABRP " + abrpTargetProfile().versionName);
+            } else if (installed.getLongVersionCode() == abrpTargetProfile().versionCode) {
+                btnPatchInstall.setText("REINSTALL ABRP " + abrpTargetProfile().versionName);
+            } else if (installed.getLongVersionCode() < abrpTargetProfile().versionCode) {
+                btnPatchInstall.setText("UPDATE TO ABRP " + abrpTargetProfile().versionName);
             } else {
                 btnPatchInstall.setText("DOWNGRADE ABRP · UNINSTALL FIRST");
             }
@@ -1613,16 +1753,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showAbrpReinstallDialog(PackageInfo installed) {
-        boolean newer = installed.getLongVersionCode() > BuildConfigData.ABRP_SUPPORTED_VERSION_CODE;
+        boolean newer = installed.getLongVersionCode() > abrpTargetProfile().versionCode;
         boolean officialSignature = !isSignedByManager(BuildConfigData.ABRP_PACKAGE);
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Uninstall existing ABRP first?")
                 .setMessage("Installed ABRP: " + installed.versionName + "\n"
-                        + "Selected source: ABRP " + BuildConfigData.ABRP_SUPPORTED_VERSION + "\n\n"
+                        + "Selected source: ABRP " + abrpTargetProfile().versionName + "\n\n"
                         + (newer ? "Android blocks an in-place downgrade. " : "")
                         + (officialSignature ? "The BYD-patched build uses the Patcher's local signing certificate, so Android cannot install it over the official ABRP signature. " : "")
                         + "Uninstalling ABRP removes its local app data. "
-                        + "After uninstalling, return here and press Install ABRP 7.1.7 again.")
+                        + "After uninstalling, return here and press Install ABRP again.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Uninstall ABRP", (d, which) -> {
                     try { startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + BuildConfigData.ABRP_PACKAGE))); }
@@ -1693,18 +1833,24 @@ public class MainActivity extends AppCompatActivity {
         s.append("BYD Multi Patcher ").append(BuildConfigData.MANAGER_VERSION).append("\n")
                 .append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append("\n")
                 .append("Android: ").append(Build.VERSION.RELEASE).append(" API ").append(Build.VERSION.SDK_INT).append("\n")
-                .append("Selected profile: ").append(engineAbrp ? "ABRP " + BuildConfigData.ABRP_SUPPORTED_VERSION
+                .append("Selected profile: ").append(engineAbrp ? "ABRP " + abrpTargetProfile().versionName
                         : (isWazeProfile() ? "Waze " + currentTargetVersion()
                         : "Spotify " + (engine89 ? BuildConfigData.V89_SUPPORTED_VERSION : BuildConfigData.SUPPORTED_VERSION))).append("\n")
                 .append("Source valid: ").append(currentSourceValid()).append("\n");
         if (engineAbrp) {
             s.append(diagnosticStatus("ABRP", BuildConfigData.ABRP_PACKAGE)).append("\n")
-                    .append("Supported ABRP version: ").append(BuildConfigData.ABRP_SUPPORTED_VERSION).append(" (")
-                    .append(BuildConfigData.ABRP_SUPPORTED_VERSION_CODE).append(")\n")
-                    .append("ABRP source type: APKM universal 120-640dpi split bundle\n")
+                    .append("Supported ABRP versions: ").append(AbrpVersionProfile.SUPPORTED_LABEL)
+                    .append("; selected: ").append(abrpTargetProfile().versionName).append(" (")
+                    .append(abrpTargetProfile().versionCode).append(")\n")
+                    .append("ABRP source type: APKM ARM (7.1.12) or universal (7.1.7 / 7.1.8), 120-640dpi split bundle\n")
                     .append("Direct BYD battery data: ").append(switchAbrpDirectBattery != null && switchAbrpDirectBattery.isChecked()).append("\n")
                     .append("Default appearance Automatic (Day/Night): ").append(switchAbrpAutoDayNight != null && switchAbrpAutoDayNight.isChecked()).append("\n")
                     .append("BYD native Cerence TTS: ").append(switchAbrpNativeTts != null && switchAbrpNativeTts.isChecked()).append("\n")
+                    .append("Google Play integrations disabled: ").append(switchAbrpDisableGooglePlayServices.isChecked()).append("\n")
+                    .append("Firebase Analytics disabled: ").append(switchAbrpDisableGoogleAnalytics.isChecked()).append("\n")
+                    .append("Standard ABRP map without 3D buildings: ").append(switchAbrpLightMap.isChecked()).append(" (satellite/custom styles unchanged)\n")
+                    .append("Cerence language: ").append(prefs.getString("abrp_cerence_language", CerenceLanguageConfig.DEFAULT_TAG))
+                    .append(" · ").append(spinnerAbrpTtsLanguage.getSelectedItem()).append("\n")
                     .append("5-minute privacy-safe startup debug log: ").append(switchAbrpDebugLogging != null && switchAbrpDebugLogging.isChecked()).append("\n");
         } else if (isWazeProfile()) {
             WazePatchEngine.Validation v = currentWazeValidation();
@@ -1718,6 +1864,7 @@ public class MainActivity extends AppCompatActivity {
                     .append("Disable audio player controls: ").append(switchWazeDisableAudio.isChecked()).append("\n")
                     .append("Remove search microphone: ").append(switchWazeRemoveMic.isChecked()).append("\n")
                     .append("EV features + CCS2 default: ").append(switchWazeEv.isChecked()).append("\n")
+                    .append("BYD compatibility without Google Play Services: ").append(switchWazeDisableGooglePlayServices.isChecked()).append("\n")
                     .append("5-minute privacy-safe startup debug log: ").append(isWazeProfile() && switchWazeDebugLogging.isChecked()).append("\n")
                     .append("Waze source type: APKM split bundle\n");
         } else {
@@ -1757,6 +1904,10 @@ public class MainActivity extends AppCompatActivity {
 
 
     private void setBusy(boolean busy, String message) {
+        patchBusy = busy;
+        updateAbrpGoogleOptions();
+        updateWazeGoogleOptions();
+        spinnerAbrpTtsLanguage.setEnabled(!busy && switchAbrpNativeTts.isChecked());
         btnPatchInstall.setEnabled(!busy && (!engineAbrp || currentSourceValid()));
         if (btnPatchSaveApkm != null) {
             btnPatchSaveApkm.setVisibility(View.VISIBLE);
@@ -1791,8 +1942,7 @@ public class MainActivity extends AppCompatActivity {
         super.onStart();
         if (!installReceiverRegistered) {
             IntentFilter filter = new IntentFilter(InstallResultReceiver.ACTION_INSTALL_FINISHED);
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(installRefreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-            else registerReceiver(installRefreshReceiver, filter);
+            ContextCompat.registerReceiver(this, installRefreshReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
             installReceiverRegistered = true;
         }
     }

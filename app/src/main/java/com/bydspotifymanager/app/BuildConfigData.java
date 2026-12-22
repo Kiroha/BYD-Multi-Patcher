@@ -23,10 +23,13 @@ final class BuildConfigData {
     // Waze 5.24.0.1 stable APKMirror Android 10+ bundle (arm64-v8a, 480-640dpi).
     static final String WAZE_SUPPORTED_VERSION = "5.24.0.1";
     static final long WAZE_SUPPORTED_VERSION_CODE = 1030729L;
+    static final String WAZE_LATEST_VERSION = "5.25.5.0";
+    static final long WAZE_LATEST_VERSION_CODE = 1030738L;
+    static final String WAZE_LATEST_BASE_SHA256 = "c06f037edcd02dea627270109d1a1bfebc702acb11879afd5cb6deb0a4a77f98";
     static final String WAZE_PACKAGE = "com.waze";
     // Exact reference hash: matching it marks the source TESTED; other valid Waze bundles use compatibility mode.
     static final String WAZE_BASE_SHA256 = "cc49acf7a9eb00d9a990e12c6d269c30dffd2780182481c8506fe5c46ebc6860";
-    static final String WAZE_APKMIRROR_URL = "https://www.apkmirror.com/apk/waze/waze-gps-maps-traffic-alerts-live-navigation/waze-navigation-live-traffic-5-24-0-1-release/waze-navigation-live-traffic-5-24-0-1-2-android-apk-download/";
+    static final String WAZE_APKMIRROR_URL = "https://www.apkmirror.com/apk/waze/waze-gps-maps-traffic-alerts-live-navigation/waze-navigation-live-traffic-5-25-5-0-release/waze-navigation-live-traffic-5-25-5-0-2-android-apk-download/";
 
     // Waze 5.9.5.4 legacy profile for slower BYD hardware.
     static final String WAZE59_SUPPORTED_VERSION = "5.9.5.4";
@@ -34,12 +37,13 @@ final class BuildConfigData {
     static final String WAZE59_BASE_SHA256 = "98ba20d667948424f18b3dbefd78ee17160e97a1353812d0477dc95c0b4c4f51";
     static final String WAZE59_APKMIRROR_URL = "https://www.apkmirror.com/apk/waze/waze-gps-maps-traffic-alerts-live-navigation/waze-navigation-live-traffic-5-9-5-4-release/waze-navigation-live-traffic-5-9-5-4-android-apk-download/";
 
-    // A Better Routeplanner 7.1.7 APKMirror universal 120-640dpi bundle.
-    static final String ABRP_SUPPORTED_VERSION = "7.1.7";
-    static final long ABRP_SUPPORTED_VERSION_CODE = 5980L;
+    // Latest supported A Better Routeplanner APKMirror ARM 120-640dpi bundle.
+    // All exact supported originals are declared in AbrpVersionProfile.
+    static final String ABRP_SUPPORTED_VERSION = "7.1.12";
+    static final long ABRP_SUPPORTED_VERSION_CODE = 6050L;
     static final String ABRP_PACKAGE = "com.iternio.abrpapp";
-    static final String ABRP_BASE_SHA256 = "01fb6a0da82ddcd904c2b96a984bd86426f0c34f975f7cc1bd348cded4be5450";
-    static final String ABRP_APKMIRROR_URL = "https://www.apkmirror.com/apk/rivian-llc-2/a-better-routeplanner-abrp/a-better-routeplanner-abrp-7-1-7-release/a-better-routeplanner-abrp-7-1-7-android-apk-download/";
+    static final String ABRP_BASE_SHA256 = AbrpVersionProfile.VERSION_7112.baseSha256;
+    static final String ABRP_APKMIRROR_URL = "https://www.apkmirror.com/apk/rivian-llc/a-better-routeplanner-abrp/a-better-routeplanner-abrp-7-1-12-release/a-better-routeplanner-abrp-7-1-12-android-apk-download/";
 
     // Keep the original alias so existing SpotifyPlus installs retain update compatibility.
     static final String KEY_ALIAS = "byd_spotify_manager_spotifyplus";

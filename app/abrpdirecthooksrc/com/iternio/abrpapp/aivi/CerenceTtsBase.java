@@ -12,8 +12,12 @@ import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
+import android.util.Log;
 
 import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.InputStream;
+import com.bydmultipatcher.abrp.CerenceLanguageConfig;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -53,11 +57,12 @@ public class CerenceTtsBase {
     private static final String LOGGER = "cerence.ark.assistant.common.Logger";
     private static final String LOGGER_CONFIG = "cerence.ark.assistant.common.Logger$Config";
 
+    // Legacy English voice on BYD firmware; fallback when the configured locale is not installed.
     private static final String ZOE_ID = "enu_zoe-ml_embedded-pro_2-2-2_female";
     // ABRP fresh-state aliases. These exact strings already exist in ABRP 7.1.7's
     // Hermes string table, so the patch can preselect the BYD engine without expanding HBC.
-    // "en" remains the fresh-install default alias when an English voice is actually
-    // installed, but every Cerence voice reported by the car is exposed to ABRP.
+    // "en" is a legacy compatibility ID bound to the patch-configured locale when that voice
+    // is installed (else English/Zoe); every Cerence voice reported by the car is exposed to ABRP.
     private static final String ABRP_ENGINE_ALIAS = "native";
     private static final String ABRP_VOICE_ALIAS = "en";
 
@@ -105,6 +110,7 @@ public class CerenceTtsBase {
             return alias + " -> " + voiceId + " [" + language + ", " + voiceName + ", " + gender + "]";
         }
     }
+    private static volatile Locale selectedLocale = Locale.FRANCE;
 
     private volatile UtteranceProgressListener progressListener;
     private volatile String currentUtteranceId;
@@ -130,6 +136,20 @@ public class CerenceTtsBase {
         Context candidate = context == null ? null : context.getApplicationContext();
         appContext = candidate != null ? candidate : context;
         AiviTtsLog.setContext(appContext != null ? appContext : context);
+        try {
+            if (appContext == null) throw new IllegalStateException("ABRP application context is null");
+            // Read from the host ABRP assets, before loading Telenav's context.
+            try (InputStream in = appContext.getAssets().open(CerenceLanguageConfig.ASSET_NAME)) {
+                selectedLocale = Locale.forLanguageTag(CerenceLanguageConfig.read(in));
+            } catch (FileNotFoundException missing) {
+                selectedLocale = Locale.forLanguageTag(CerenceLanguageConfig.DEFAULT_TAG);
+            }
+        } catch (Exception invalidConfig) {
+            initError = invalidConfig;
+            Log.e("BYD-ABRP-TTS", "Invalid Cerence language configuration", invalidConfig);
+            notifyInit(listener, TextToSpeech.ERROR);
+            return;
+        }
         synchronized (LOCK) {
             AiviTtsLog.i("start(); ready=" + ready + " initializing=" + initializing
                     + " previousError=" + (initError == null ? "none" : initError.getClass().getSimpleName()));
@@ -153,7 +173,6 @@ public class CerenceTtsBase {
                     try {
                         AiviTtsLog.i("Cerence initialization thread started");
                         initCerence();
-                        ready = true;
                         AiviTtsLog.i("BYD native Cerence TTS ready; voice=" + selectedVoiceId
                                 + " elapsedMs=" + (System.currentTimeMillis() - started));
                         finishInit(TextToSpeech.SUCCESS, null);
@@ -161,6 +180,9 @@ public class CerenceTtsBase {
                         Throwable cause = unwrap(t);
                         AiviTtsLog.e("BYD native Cerence TTS initialization failed after "
                                 + (System.currentTimeMillis() - started) + "ms", cause);
+                        // Routine tracing is disabled in production; keep initialization
+                        // failures visible, including voice inventory on locale errors.
+                        Log.e("BYD-ABRP-TTS", "Cerence TTS initialization failed for " + selectedLocale.toLanguageTag(), cause);
                         finishInit(TextToSpeech.ERROR, cause);
                     }
                 }
@@ -171,6 +193,11 @@ public class CerenceTtsBase {
     private static void finishInit(int status, Throwable error) {
         ArrayList<TextToSpeech.OnInitListener> listeners;
         synchronized (LOCK) {
+            ready = status == TextToSpeech.SUCCESS;
+            if (!ready) {
+                selectedVoiceId = null;
+                prompter = null;
+            }
             initializing = false;
             initError = status == TextToSpeech.SUCCESS ? null
                     : (error == null ? new Exception("Cerence init failed") : error);
@@ -240,6 +267,7 @@ public class CerenceTtsBase {
         if (asr == null || asr.isEmpty() || voices == null || voices.isEmpty()) {
             throw new IllegalStateException("Cerence Ark returned no languages/voices");
         }
+        AiviTtsLog.i("initCerence: installed TTS voices=" + CerenceVoiceSelector.describe(voices));
         availableCerenceVoices = buildVoiceCatalog(voices);
         if (availableCerenceVoices.isEmpty()) {
             throw new IllegalStateException("Cerence Ark voices could not be converted for ABRP");
@@ -247,9 +275,12 @@ public class CerenceTtsBase {
         for (CerenceVoiceInfo info : availableCerenceVoices) {
             AiviTtsLog.i("initCerence: available voice " + info.toString());
         }
-        String asrLanguage = "eng-USA";
-        if (!asr.contains(asrLanguage)) asrLanguage = String.valueOf(asr.get(0));
-        final String selectedAsr = asrLanguage;
+        if (CerenceVoiceSelector.chooseVoiceId(voices, selectedLocale) == null) {
+            AiviTtsLog.w("initCerence: configured locale " + selectedLocale.toLanguageTag()
+                    + " is not installed; falling back to another installed voice");
+        }
+        // ASR is required by Ark initialization even though this facade only uses TTS.
+        final String selectedAsr = asr.contains("eng-USA") ? "eng-USA" : String.valueOf(asr.get(0));
 
         final File writable = new File(context.getCacheDir(), "aivi_cerence_ark");
         if (!writable.exists() && !writable.mkdirs()) {
@@ -354,7 +385,7 @@ public class CerenceTtsBase {
             @Override public Object call() throws Exception {
                 return withLoader(cl, new Callable<Object>() {
                     @Override public Object call() throws Exception {
-                        frameworkClass.getMethod("setTtsVoiceId", String.class).invoke(fw, voiceId);
+                        CerenceVoiceSelector.activateVoiceId(fw, voiceId);
                         return frameworkClass.getMethod("createPrompter", String.class, AudioAttributes.class)
                                 .invoke(fw, prompterName, attrs);
                     }
@@ -362,12 +393,14 @@ public class CerenceTtsBase {
             }
         });
         if (prompter == null) throw new IllegalStateException("Cerence createPrompter returned null");
+        selectedVoiceId = voiceId;
         AiviTtsLog.i("initCerence: prompter created successfully stream=" + stream);
     }
 
     private static List<CerenceVoiceInfo> buildVoiceCatalog(List<?> rawVoices) {
         if (rawVoices == null || rawVoices.isEmpty()) return Collections.emptyList();
 
+        String configuredId = CerenceVoiceSelector.chooseVoiceId(rawVoices, selectedLocale);
         boolean hasZoe = false;
         for (Object raw : rawVoices) {
             Object id = safeInvoke(raw, "getVoiceId");
@@ -392,7 +425,9 @@ public class CerenceTtsBase {
 
             String alias;
             boolean english = isEnglishLocale(locale, language);
-            if (ZOE_ID.equals(id) || (english && !hasZoe && !englishAliasUsed)) {
+            boolean aliasOwner = configuredId != null ? configuredId.equals(id)
+                    : ZOE_ID.equals(id) || (english && !hasZoe && !englishAliasUsed);
+            if (aliasOwner) {
                 alias = ABRP_VOICE_ALIAS;
                 englishAliasUsed = true;
             } else {
@@ -426,6 +461,8 @@ public class CerenceTtsBase {
     private static Locale localeFromCerenceLanguage(String value) {
         String raw = value == null ? "" : value.trim();
         if (raw.length() == 0) return Locale.ROOT;
+        Locale oem = CerenceVoiceSelector.oemLocale(raw);
+        if (oem != null) return oem;
         String[] parts = raw.replace('_', '-').split("-");
         String language = parts.length > 0 ? isoLanguageToIso2(parts[0]) : "";
         String country = parts.length > 1 ? isoCountryToIso2(parts[1]) : "";
@@ -570,10 +607,10 @@ public class CerenceTtsBase {
         requested = findVoiceById(selectedVoiceId);
         if (requested != null) return requested;
 
-        requested = findVoiceById(ZOE_ID);
+        requested = findVoiceByAlias(ABRP_VOICE_ALIAS);
         if (requested != null) return requested;
 
-        requested = findVoiceByAlias(ABRP_VOICE_ALIAS);
+        requested = findVoiceById(ZOE_ID);
         if (requested != null) return requested;
 
         List<CerenceVoiceInfo> voices = availableCerenceVoices;

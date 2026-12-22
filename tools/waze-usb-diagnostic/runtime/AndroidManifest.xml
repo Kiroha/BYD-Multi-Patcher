@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.byd.wazeusbprobe">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+    <application android:label="VM USB diagnostic fixture" android:debuggable="false" />
+    <instrumentation android:name="com.byd.wazeusbprobe.UsbDiagnosticProbe" android:targetPackage="com.waze" android:targetProcesses="com.waze" android:functionalTest="true" />
+</manifest>

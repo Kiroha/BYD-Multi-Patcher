@@ -1,0 +1,352 @@
+{
+  "version": "5.25.5.0",
+  "code": 1030738,
+  "base_sha256": "c06f037edcd02dea627270109d1a1bfebc702acb11879afd5cb6deb0a4a77f98",
+  "layout": [
+    {
+      "dex": "classes5.dex",
+      "offset": 4617420,
+      "before": "dd09104038090400528fbc9901f7",
+      "after": "5287b699db070705000000000000",
+      "description": "MainMapGeometry.copy default carIndicationToBottom = height / 5",
+      "owner": [
+        "Lcom/waze/map/main/x;",
+        "h",
+        9519
+      ],
+      "start": 4617336,
+      "end": 4617446
+    },
+    {
+      "dex": "classes5.dex",
+      "offset": 4617536,
+      "before": "5200b999",
+      "after": "13000000",
+      "description": "MainMapGeometry.leftMargin getter = 0",
+      "owner": [
+        "Lcom/waze/map/main/x;",
+        "d",
+        29
+      ],
+      "start": 4617536,
+      "end": 4617542
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3569472,
+      "before": "7010dbf602006200e60b6e100a2d00000c001a0178647120d9f010005b20aa310e00",
+      "after": "7010dbf602006200e60b62011a486e20022d10006e100a2d00000c005b20aa310e00",
+      "description": "Audio SDK Show on map defaults OFF at startup",
+      "owner": [
+        "Lcom/waze/main_screen/audio_sdk_button/presentation/AudioSdkButtonStateHolder$Factory$Config;",
+        "<init>",
+        11525
+      ],
+      "start": 3569472,
+      "end": 3569506
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3711856,
+      "before": "1516803f",
+      "after": "1516e63e",
+      "description": "Stable layout semantic site 2",
+      "owner": [
+        "Lcom/waze/main_screen/o/bq;",
+        "I",
+        10410
+      ],
+      "start": 3710784,
+      "end": 3713216
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3722876,
+      "before": "3d030400",
+      "after": "00000000",
+      "description": "Stable layout semantic site 3",
+      "owner": [
+        "Lcom/waze/main_screen/o/bq;",
+        "Z",
+        16014
+      ],
+      "start": 3722324,
+      "end": 3723236
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3722894,
+      "before": "3c070300",
+      "after": "00000000",
+      "description": "Stable layout semantic site 4",
+      "owner": [
+        "Lcom/waze/main_screen/o/bq;",
+        "Z",
+        16014
+      ],
+      "start": 3722324,
+      "end": 3723236
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3739420,
+      "before": "8229150a003fc8a9150a80417220df04ab000a0522000e1d7110e0f009000a041207",
+      "after": "db04010500000000150a80417220df04ab000a0522000e1d01470000000000000000",
+      "description": "Stable layout semantic site 5",
+      "owner": [
+        "Lcom/waze/main_screen/o/bn;",
+        "L",
+        10858
+      ],
+      "start": 3739372,
+      "end": 3739534
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3818632,
+      "before": "3d020500",
+      "after": "00000000",
+      "description": "Stable layout semantic site 6",
+      "owner": [
+        "Lcom/waze/main_screen/s/an;",
+        "f",
+        10418
+      ],
+      "start": 3816992,
+      "end": 3818998
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3818672,
+      "before": "1516803f",
+      "after": "1516e63e",
+      "description": "Stable layout semantic site 7",
+      "owner": [
+        "Lcom/waze/main_screen/s/an;",
+        "f",
+        10418
+      ],
+      "start": 3816992,
+      "end": 3818998
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3818780,
+      "before": "3d010500",
+      "after": "00000000",
+      "description": "Stable layout semantic site 8",
+      "owner": [
+        "Lcom/waze/main_screen/s/an;",
+        "f",
+        10418
+      ],
+      "start": 3816992,
+      "end": 3818998
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3979674,
+      "before": "12057130e9f056010a05",
+      "after": "1405295c0f3f00000000",
+      "description": "Stable layout semantic site 11",
+      "owner": [
+        "Lcom/waze/map/fw;",
+        "B",
+        5798
+      ],
+      "start": 3979468,
+      "end": 3979764
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3721898,
+      "before": "0754076512060178120701891208021009001209081e040002011000072408022200",
+      "after": "081e0500076501711206150880417130650365080c05120712081209072408022200",
+      "description": "Stable layout semantic site 12",
+      "owner": [
+        "Lcom/waze/main_screen/o/bq;",
+        "Y",
+        12036
+      ],
+      "start": 3721000,
+      "end": 3722306
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3828670,
+      "before": "620051001f00aa0171407b03b05f0c001233120a71558603503a0c00",
+      "after": "6200510071407b03b05f0c001503804171306503b0030c00120a1233",
+      "description": "Stable layout semantic site 15",
+      "owner": [
+        "Lcom/waze/main_screen/s/an;",
+        "O",
+        12042
+      ],
+      "start": 3826988,
+      "end": 3829118
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3830080,
+      "before": "15150700951504151f0811220213150002150d00020d13000213040007b402160c00080b1c0007ac078a07181211",
+      "after": "1f0811220213040002150d0007b402160c00080b1c0007ac078a0718120d1501804171306503d8010c0812110000",
+      "description": "Stable layout semantic site 16",
+      "owner": [
+        "Lcom/waze/main_screen/s/an;",
+        "P",
+        12040
+      ],
+      "start": 3829136,
+      "end": 3830590
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3643470,
+      "before": "7100e90300000a023802080012f21a037d577140eb0301327210ce230c000c0212061237120312047706000402000c016202ce457130c1ed2b030c02150390c1150440c17130650332040c037210e00305000c0262044e006e10cf0304000c0433420c0022020e1713040900702052c542007220e70325001f021222",
+      "after": "7210ce230c000c0212061237120312047706000402000c016202ce457130c1ed2b030c0215030d3f71407b0332660c02620450006e10140404000c041228715a880342860c02150340c11504c0c17130650332040c0322020e1713040900702052c542001f0212221218000000000000000000000000000000000000",
+      "description": "Speedometer sizing/offset/factory, preserve stock downstream branches",
+      "owner": [
+        "Lcom/waze/main_screen/h/a/d;",
+        "e",
+        12021
+      ],
+      "start": 3643308,
+      "end": 3643740
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3643674,
+      "before": "7100e90300000a0e380e09007100ea030000",
+      "after": "000000000000000000000000000000000000",
+      "description": "Remove paired Speedometer trace-end condition after removing trace start",
+      "owner": [
+        "Lcom/waze/main_screen/h/a/d;",
+        "e",
+        12021
+      ],
+      "start": 3643308,
+      "end": 3643740
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3830218,
+      "before": "7220d1035a000a01b61d",
+      "after": "db0509031211b61d0000",
+      "description": "PreDrive map carIndicationToBottom = measuredHeight / 3",
+      "owner": [
+        "Lcom/waze/main_screen/s/an;",
+        "P",
+        12040
+      ],
+      "start": 3829136,
+      "end": 3830590
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3906516,
+      "before": "6201d64512027130c1ed1a020c03",
+      "after": "1501a041000071206e031a000c03",
+      "description": "VehicleTypePill 20dp padding preserving actual modifier register v10",
+      "owner": [
+        "Lcom/waze/main_screen/ac/a/a;",
+        "a",
+        17032
+      ],
+      "start": 3906368,
+      "end": 3906700
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3724188,
+      "before": "e1020006e103000ce1000009dd02027096131302d5338003961313039500001296101300",
+      "after": "120215048041713065032d040c0d13100000000000000000000000000000000000000000",
+      "description": "MidDrive ButtonPack +16dp top and changed=0",
+      "owner": [
+        "Lcom/waze/main_screen/o/bq;",
+        "aa",
+        12034
+      ],
+      "start": 3723252,
+      "end": 3724338
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3732620,
+      "before": "13170e001318000015138041131400001315000013160000",
+      "after": "13170c001318000015138041151480411315000013160000",
+      "description": "MidDrive Compass keep16dp start and add16dp top",
+      "owner": [
+        "Lcom/waze/main_screen/o/bq;",
+        "ap",
+        15987
+      ],
+      "start": 3731800,
+      "end": 3735256
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3835128,
+      "before": "620151001f01aa01620350006e101b0403000c03723059031b030c0f13140e001315000015108041131100001312000013130000770772030f00",
+      "after": "620f510013140c001315000015108041131100003824040015118041131200001313000000000000000000000000000000000000770772030f00",
+      "description": "PreDrive Compass keep16dp start, add16dp top only landscape p5/v36",
+      "owner": [
+        "Lcom/waze/main_screen/s/an;",
+        "U",
+        12044
+      ],
+      "start": 3832144,
+      "end": 3837136
+    },
+    {
+      "dex": "classes7.dex",
+      "offset": 4420600,
+      "before": "380005001500dc420f001500a0420f00",
+      "after": "380005001500dc420f00150070420f00",
+      "description": "StartState drawer peek80dp to60dp",
+      "owner": [
+        "Lcom/waze/bw/c/d/cw;",
+        "a",
+        47
+      ],
+      "start": 4420600,
+      "end": 4420616
+    }
+  ],
+  "ev": [
+    {
+      "offset": 1392228,
+      "before": "62001a48",
+      "after": "62001b48",
+      "purpose": "Default EV owned flag: ConfigValues.lambda$static$1457 Boolean.FALSE -> TRUE"
+    },
+    {
+      "offset": 1939144,
+      "before": "547054176e10e33500000c01721022f801000c011f01ab226e1099f601000a016e10e43500000c02721022f802000c021f02c72254734e171f03bb222204d72213050a00712098f053000a05702032f754001f04da227210c0f603000c03721054f703000a0538051000721055f703000c051f0541096e10ec3505000c05722044f7540028ed54734f171f04e52271301d0723040c02710091f000000c0322044809704009361432",
+      "after": "5470541712116e20e63510001302090023229e2326022a0000002203c822701005f70300120513060900490402056e2007f74300d80505013465f9ff6e100ff703000c026e20e7352000711064f002000c02710091f000000c03220448097040093614322900220000030200090000004300430053005f00540059005000450032000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "purpose": "Persist enabled=true and runtime-built CCS_TYPE2; initial state true/singleton(CCS_TYPE2)/emptyList; preserve entire reactive tail"
+    }
+  ],
+  "mic": {
+    "method": "Lcom/waze/aa/a/e/aj;->H(Lcom/waze/aa/a/e/al;Lh/g/a/l;Lh/g/a/a;Landroidx/compose/runtime/Composer;I)V",
+    "code_start": 1878492,
+    "code_end": 1879226,
+    "trace_string_index": 22295,
+    "trace_use": 1878666,
+    "presence_branch": 1878684,
+    "no_action_target": 1878688,
+    "voice_target_original": 1878878,
+    "patches": [
+      {
+        "offset": 1878726,
+        "before": "32314c00",
+        "after": "3231edff"
+      },
+      {
+        "offset": 1878730,
+        "before": "32214a00",
+        "after": "3221ebff"
+      }
+    ],
+    "existing_dynamic_helper_matches": true
+  }
+}

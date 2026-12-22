@@ -1,0 +1,76 @@
+{
+  "artifact": "app/build/waze-camera-points/libwaze.so",
+  "sha256": "f8aaf31e583712658d65ca70b7c03d01225bc03008a0c1de4cc87405f12c4696",
+  "build_id": "15e0bd1361e7a60d71635e1312035936",
+  "ranges": {
+    "power_foreground": {
+      "address": "0x2e73de4",
+      "size": 112,
+      "sha256": "969ae5d41a5388f81bcb309d351ff9398959a04fc227e488621055e3178967bf"
+    },
+    "power_background": {
+      "address": "0x2e73f00",
+      "size": 240,
+      "sha256": "e2ae3474ad156db667f031b7fcc7c568015a37088489cbdd3b82133b40c95047"
+    },
+    "power_callback_args": {
+      "address": "0x2e742f4",
+      "size": 56,
+      "sha256": "859f66bd26dea1099166f403a54c56b261d001667846ffba955cc1e451946524"
+    },
+    "subscription_cleanup": {
+      "address": "0x3da9b38",
+      "size": 108,
+      "sha256": "feda5f6fa75d953b05661e141856ed032aeb020e16c6b7c1ed911ab682a1bce2"
+    },
+    "timer_remove": {
+      "address": "0x2c81c34",
+      "size": 48,
+      "sha256": "c86285cb4d98bf98ad847875c62f893605c375a1b443b3d4bd1cff0771c84476"
+    },
+    "exit_guard": {
+      "address": "0x2c81ccc",
+      "size": 84,
+      "sha256": "d9bc399a854bc7084b946b09dd960d9bed3dce670e0d78af0523c6a1c72ab2b5"
+    },
+    "exit_setter_prefix": {
+      "address": "0x2c81d94",
+      "size": 36,
+      "sha256": "30c6a93b09f188e05df3a5cfa1d5f14fd7a2e24bd0cb60ac3f60056d5c6e96df"
+    },
+    "jni_foreground_prefix": {
+      "address": "0x2c2c898",
+      "size": 48,
+      "sha256": "b3bd29c7c1836ad6b46cbd02245aacb144f9f4923f33297dcfe0b55c04f2c50b"
+    },
+    "jni_background_prefix": {
+      "address": "0x2c2c984",
+      "size": 48,
+      "sha256": "2da58db1fcbedff29e3a3eaaf9e46fe48f5011c792b6517274345c0ff2e31001"
+    },
+    "timer_registry_find": {
+      "address": "0x2c65a08",
+      "size": 208,
+      "sha256": "392ef50d9e376c9b196dc02e5c8cf9c13a3aef64afc63797e3e1c31e0a2a06d6"
+    },
+    "timer_registry_hash_equal": {
+      "address": "0x2c65ad8",
+      "size": 152,
+      "sha256": "773e70e5699bc3731799ac7b038cda6ef7d20bd61e0866b26d99db8c80d8fd28"
+    },
+    "timer_registry_trylock": {
+      "address": "0x4248510",
+      "size": 36,
+      "sha256": "861dc589136f452a04131434e371b3a4589f20dd8329141ac9b2f0deec058441"
+    },
+    "timer_registry_unlock": {
+      "address": "0x4248534",
+      "size": 28,
+      "sha256": "f17c4e555326d2a7a6a973ac6b9ce7ed2d7a867e3a0667a4b4c0f20e8a9cac69"
+    }
+  },
+  "limits": [
+    "Pinned code and ELF identity, not runtime execution evidence.",
+    "All source ranges originate in the exact immutable ARM64 artifact."
+  ]
+}

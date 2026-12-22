@@ -13,24 +13,24 @@ public class WazeValidation {
         try (ZipFile z = new ZipFile(bundle); var in = z.getInputStream(z.getEntry("base.apk"))) {
             Files.copy(in, base, StandardCopyOption.REPLACE_EXISTING);
         }
-        Field f = WazePatchEngine.class.getDeclaredField("STABLE_PROFILE");
-        f.setAccessible(true);
-        Object profile = f.get(null);
-        Method m = WazePatchEngine.class.getDeclaredMethod("patchBaseApk", File.class, File.class, profile.getClass(), boolean.class, boolean.class, boolean.class, WazePatchEngine.Progress.class);
+        Method choose = WazePatchEngine.class.getDeclaredMethod("chooseProfile", String.class);
+        choose.setAccessible(true);
+        Object profile = choose.invoke(null, validation.versionName);
+        Method m = WazePatchEngine.class.getDeclaredMethod("patchBaseApk", File.class, File.class, profile.getClass(), boolean.class, boolean.class, boolean.class, boolean.class, WazePatchEngine.Progress.class);
         m.setAccessible(true);
-        File patched = Path.of(args[1], "base.patched.apk").toFile();
-        File patchedNoEv = Path.of(args[1], "base.patched.noev.apk").toFile();
-        File patchedMicKept = Path.of(args[1], "base.patched.mic-kept.apk").toFile();
-
-        m.invoke(null, base.toFile(), patched, profile, false, true, true, (WazePatchEngine.Progress)System.out::println);
-        assertReportBottomClearance(patched);
-        System.out.println("Production patchBaseApk completed with EV + CCS2 and microphone removal enabled; force fallback disabled.");
-        m.invoke(null, base.toFile(), patchedNoEv, profile, false, false, true, (WazePatchEngine.Progress)System.out::println);
-        assertReportBottomClearance(patchedNoEv);
-        System.out.println("Production patchBaseApk completed with EV disabled and microphone removal enabled; force fallback disabled.");
-        m.invoke(null, base.toFile(), patchedMicKept, profile, false, true, false, (WazePatchEngine.Progress)System.out::println);
-        assertReportBottomClearance(patchedMicKept);
-        System.out.println("Production patchBaseApk completed with microphone removal disabled; force fallback disabled.");
+        boolean latest = Waze5255Profile.VERSION.equals(validation.versionName);
+        boolean stable = BuildConfigData.WAZE_SUPPORTED_VERSION.equals(validation.versionName);
+        // Google compatibility (bit 4) is accepted only by the exact 5.25.5.0 profile.
+        for (int mask = 0; mask < (latest ? 8 : 4); mask++) {
+            File target = Path.of(args[1], "base.patched." + mask + ".apk").toFile();
+            m.invoke(null, base.toFile(), target, profile, false, (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0,
+                    (WazePatchEngine.Progress)System.out::println);
+            if (stable) assertReportBottomClearance(target);
+            System.out.println("Production patchBaseApk PASS mask=" + mask + "; force fallback disabled.");
+        }
+        if (latest) {
+            WazeProfileGuardTest.main(args);
+        }
     }
 
     private static void assertReportBottomClearance(File apk) throws Exception {

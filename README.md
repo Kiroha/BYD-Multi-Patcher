@@ -27,8 +27,8 @@ Thanks to **lexwah** for contributing.
 
 - **Spotify 9.1.82.2161**
 - **Spotify 8.9.76.538**
-- **Waze 5.24.0.1**
-- **ABRP 7.1.7**
+- **Waze 5.25.5.0 / 5.24.0.1**
+- **ABRP 7.1.7 / 7.1.8 / 7.1.12**
 
 ![app](docs/images/app.png)
 
@@ -78,6 +78,8 @@ Main changes include:
 - Hides the Waze audio/music button by default.
 - Applies EV defaults including CCS2.
 - Optional microphone button removal.
+- Waze 5.25.5.0: Android native GPS and location checks, independent of Google Play Services. Android location permissions and GPS must remain enabled. See [native location](docs/WAZE_NATIVE_LOCATION.md).
+- Waze 5.25.5.0: optional **BYD compatibility without Google Play Services**, available in Android and Windows after verifying the exact bundle. Disables FCM push, Google advertising ID, Google sign-in and Google credential backup; shared Firebase services, server integrity and Waze network services remain. See [scope and checks](docs/WAZE_GOOGLE_COMPATIBILITY.md).
 
 ![Waze 1 on BYD](docs/images/waze-map.png)
 
@@ -85,7 +87,7 @@ Main changes include:
 
 ## ABRP
 
-ABRP 7.1.7 gets direct integration with the BYD head unit.
+ABRP 7.1.7 / 7.1.8 / 7.1.12 gets direct integration with the BYD head unit. Source detection is exact: 7.1.7 (5980) and 7.1.8 (6013) use the 36-APK universal bundles; 7.1.12 (6050) uses the 34-APK ARM bundle (arm64-v8a + armeabi-v7a). All three contain 7 densities and 24 languages. Other variants are rejected.
 
 Main changes include:
 
@@ -93,7 +95,11 @@ Main changes include:
 - Resizes the navigation instruction panel. Adjusts buttons so they are not blocked by BYD top and bottom panels
 - Reads the BYD traction-battery SOC directly from the car — no separate link app or OBD adapter required.
 - Uses the native BYD/Telenav **Cerence** TTS engine for navigation instructions.
-- Uses the built-in English **Zoe** voice and selects it automatically on a fresh install.
+- **ABRP 7.1.12 only:** optional **light standard map** disables decorative 3D buildings in the embedded ABRP day/night styles. Camera perspective, roads, labels, chargers, GPS and battery updates remain intact. Satellite and remote custom Mapbox styles are outside its scope. Off by default; repatch and reinstall to apply. Vehicle performance gains must be measured. See [scope and validation](docs/ABRP_LIGHT_MAP.md).
+- **ABRP 7.1.12 only:** two independent, opt-in switches disable Google Play Services integrations (Firebase push, native Google sign-in, Google Play purchases, Google code scanner) and Firebase Analytics. Both default to off. The ordinary ABRP account, navigation and BYD features remain available; Google SDKs remain embedded and this does not block every Google network connection. Repatch and reinstall to change the options. Older supported bundles keep their existing behavior and cannot enable these options.
+- Choose the **Cerence voice language** in the ABRP patch menu: French (France, default), English (US/UK), German (Germany), Spanish (Spain), Italian (Italy), or Portuguese (Portugal/Brazil). The choice is saved and embedded when patching ABRP; change it by patching and reinstalling ABRP again. The car must contain an installed voice explicitly matching the selected language **and region** (including ISO equivalents and verified Cerence names/codes); missing voices produce an error without switching languages. Availability depends on the car firmware. Set ABRP navigation language to match as well: TTS does not translate guidance text.
+- Retains the internal voice ID `en` for compatibility with existing ABRP settings and the fixed-size fresh-install patch; the advertised voice locale and actual synthesis follow the language selected in the patch menu. If the voice is missing or its language metadata is unrecognized, TTS initialization fails and logs the installed voice IDs/languages in its initialization error (`BYD-ABRP-TTS`). Voice availability and audio output must be verified on the target car.
+- Cerence uses vendor language names as well as locale tags. The BYD `13.1.33.2602030.1` firmware includes French **Audrey** (`French` / `FRF` / `fr-FR`) in its navigation resources. The patch recognizes these metadata forms; it uses the installed voice data and does not bundle firmware voice files.
 - Removes the reliance on Google location services and switches to using native Android location instead. This change resolves the location lag issue that the original application experienced when installed on BYD systems.
 - Defaults Appearance to **Automatic (Day/Night)** on a fresh install.
 - Keeps live BYD battery data available to ABRP while driving.
@@ -101,6 +107,24 @@ Main changes include:
 ![ABRP 1 on BYD](docs/images/abrp-home.png)
 
 ![ABRP 2 on BYD](docs/images/abrp-navigation.png)
+
+## Building a signed release
+
+Use JDK 17 and Android SDK platform 35. Configure the SDK with `ANDROID_HOME` or `local.properties`, then run `bash gradlew :app:assembleRelease :app:lintRelease`.
+
+Release signing is enabled when the root `keystore.properties` file contains `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`. `storeFile` is resolved from the project root; this local setup uses `signing/byd-multi-patcher-release.jks` and alias `release`. Keep the keystore and properties file private: both are ignored by Git. Without `keystore.properties`, the release remains unsigned.
+
+The signed APK is generated at `app/build/outputs/apk/release/app-release.apk`. Back up the keystore **and** `keystore.properties` securely outside this checkout: future updates must use the same signing key. A release signed with a new key cannot update a previously installed APK signed with another key, including a debug build; removing that installation first also removes its local app data.
+
+## Windows desktop edition
+
+The portable Windows x64 edition patches the original Spotify 9.1/8.9, Waze and ABRP bundles on the PC using the same patch engines as the Android app. Extract the complete `BYD-Multi-Patcher-Windows-x64.zip` and open `BYD Multi Patcher.exe`. Java is included; no Android SDK or .NET installation is required on the user's PC.
+
+Select the original supported APKM from a writable folder, the vehicle's architecture and screen density, and the output folder. ABRP includes the Cerence language selector, with French (France) as the default. The result contains signed APK splits, a `.apks` archive, and installation instructions. All required splits must be installed together; patching does not install anything on the vehicle.
+
+The desktop signing key is created locally under `%LOCALAPPDATA%\BYD Multi Patcher`. Back up `signing.p12` and `signing.properties`; the key is different from the Android app's local key, so it cannot directly update APKs signed by that app.
+
+To build the Windows package, install JDK 17+, Android SDK platform 35/build tools, .NET SDK 8 and Python 3, then run `bash gradlew buildPatcherWindows` with `ANDROID_HOME` configured. On Windows, use `gradlew.bat buildPatcherWindows`. The package is written to `desktop/build/distributions/`. Build tooling downloads the Windows Java runtime from Eclipse Adoptium and verifies its SHA-256 before packaging; no project signing keys or original application APKs are shipped.
 
 ## Installation
 
@@ -137,11 +161,11 @@ Main changes include:
    - **Spotify 8.9.76.538**  
      https://www.apkmirror.com/apk/spotify-ab/spotify-music-podcasts/spotify-music-and-podcasts-8-9-76-538-release/spotify-music-and-podcasts-8-9-76-538-android-apk-download/
 
-   - **Waze 5.24.0.1**  
-     https://www.apkmirror.com/apk/waze/waze-gps-maps-traffic-alerts-live-navigation/waze-navigation-live-traffic-5-24-0-1-release/waze-navigation-live-traffic-5-24-0-1-2-android-apk-download/
+   - **Waze 5.25.5.0 / 5.24.0.1**
+     https://www.apkmirror.com/apk/waze/waze-gps-maps-traffic-alerts-live-navigation/waze-navigation-live-traffic-5-25-5-0-release/waze-navigation-live-traffic-5-25-5-0-2-android-apk-download/
 
-   - **ABRP 7.1.7**  
-     https://www.apkmirror.com/apk/rivian-llc-2/a-better-routeplanner-abrp/a-better-routeplanner-abrp-7-1-7-release/a-better-routeplanner-abrp-7-1-7-android-apk-download/
+   - **ABRP 7.1.7 / 7.1.8 / 7.1.12**
+     https://www.apkmirror.com/apk/rivian-llc/a-better-routeplanner-abrp/a-better-routeplanner-abrp-7-1-12-release/a-better-routeplanner-abrp-7-1-12-android-apk-download/
 
 6. Download the required APKM.
 

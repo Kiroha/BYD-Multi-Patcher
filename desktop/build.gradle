@@ -1,0 +1,106 @@
+plugins {
+    id 'application'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+application {
+    mainClass = 'com.bydspotifymanager.app.DesktopMain'
+    applicationName = 'byd-multi-patcher'
+    applicationDefaultJvmArgs = ['-Xmx2g', '-Dfile.encoding=UTF-8']
+}
+
+sourceSets.main {
+    java {
+        // Desktop replacements keep the same package-private engine API.
+        setSrcDirs(['src/main/java', '../app/abrpsharedsrc'])
+    }
+    resources {
+        srcDir layout.buildDirectory.dir('generated/patchAssets')
+    }
+}
+
+def sharedSources = fileTree('../app/src/main/java') {
+    exclude '**/MainActivity.java', '**/InstallResultReceiver.java', '**/PackageInstallHelper.java', '**/AndroidPatchEnvironment.java'
+    exclude '**/SigningKeyStore.java', '**/IconBrandingUtil.java', '**/Spotify89BrandingUtil.java'
+    exclude '**/FileBrowserActivity.java', '**/BrowseChoiceDialog.java', '**/PatchedBundleArchive.java'
+}
+tasks.named('compileJava', JavaCompile) {
+    source sharedSources
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    implementation 'com.android.tools.build:apksig:8.13.2'
+    implementation 'com.github.luben:zstd-jni:1.5.6-9'
+    implementation 'org.json:json:20240303'
+    implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0'
+}
+
+tasks.register('preparePatchAssets', Sync) {
+    dependsOn ':app:dexLhsHook', ':app:dexAutoResume', ':app:dexClusterBridge', ':app:dexAbrpDirectHook', ':app:dexAbrpDirectHook7112',
+            ':app:dexWazeDebugLogger', ':app:dexAbrpDebugLogger'
+    into layout.buildDirectory.dir('generated/patchAssets/patch-assets')
+    from '../app/src/main/assets'
+    from '../app/build/generated/lhsHookAssets'
+    from '../app/build/generated/autoResumeAssets'
+    from '../app/build/generated/abrpDirectHookAssets'
+    from '../app/build/generated/abrpDirectHook7112Assets'
+    from '../app/build/generated/clusterBridgeAssets'
+    from '../app/build/generated/wazeDebugLoggerAssets'
+    from '../app/build/generated/abrpDebugLoggerAssets'
+}
+tasks.named('processResources') { dependsOn 'preparePatchAssets' }
+
+tasks.register('coreIntegrationTest', JavaExec) {
+    group = 'verification'
+    description = 'Run desktop engine integration tests, including APK signing and bundle export.'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.bydspotifymanager.app.CoreIntegrationTest'
+}
+tasks.named('check') { dependsOn 'coreIntegrationTest' }
+tasks.named('test', Test) {
+    // Desktop integration tests use a plain main so they also run with the Windows JRE.
+    // The check lifecycle executes coreIntegrationTest above instead of a JUnit suite.
+    failOnNoDiscoveredTests = false
+}
+
+tasks.register('fetchWindowsRuntime', Exec) {
+    group = 'distribution'
+    description = 'Download and verify the official Windows x64 Java runtime (cached).'
+    commandLine providers.gradleProperty('pythonExecutable').getOrElse(
+            System.getProperty('os.name').toLowerCase().contains('win') ? 'python' : 'python3'),
+            file('tools/fetch_windows_runtime.py')
+}
+
+tasks.register('publishWindowsLauncher', Exec) {
+    inputs.files fileTree('launcher') { include '*.cs', '*.csproj' }
+    outputs.file layout.buildDirectory.file('windows-launcher/BYD Multi Patcher.exe')
+    commandLine 'dotnet', 'publish', file('launcher/BydMultiPatcher.csproj'), '-c', 'Release',
+            '-r', 'win-x64', '--self-contained', 'true', '-p:BaseIntermediateOutputPath=' + layout.buildDirectory.dir('launcher-obj').get().asFile.absolutePath + '/', '-o', layout.buildDirectory.dir('windows-launcher').get().asFile
+}
+
+tasks.register('packageWindows', Zip) {
+    group = 'distribution'
+    description = 'Create Windows x64 ZIP with native launcher and bundled Java runtime.'
+    dependsOn 'installDist', 'publishWindowsLauncher', 'fetchWindowsRuntime'
+    archiveFileName = 'BYD-Multi-Patcher-Windows-x64.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    from(layout.buildDirectory.dir('install/byd-multi-patcher')) {
+        exclude 'bin/byd-multi-patcher', 'bin/byd-multi-patcher.bat'
+    }
+    from(layout.buildDirectory.file('windows-launcher/BYD Multi Patcher.exe'))
+    from(layout.buildDirectory.dir('windows-runtime/runtime')) { into 'runtime' }
+    from('README-Windows.txt')
+    from('THIRD-PARTY-NOTICES.txt')
+    from(layout.buildDirectory.file('windows-runtime/runtime-source.json'))
+    doFirst {
+        if (!layout.buildDirectory.file('windows-runtime/runtime/bin/javaw.exe').get().asFile.isFile()) {
+            throw new GradleException('Download Windows runtime first: python3 desktop/tools/fetch_windows_runtime.py')
+        }
+    }
+}

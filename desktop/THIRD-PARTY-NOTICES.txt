@@ -1,0 +1,18 @@
+BYD Multi Patcher Windows — composants fournis
+
+Eclipse Temurin Java 17 (Windows x64) : Eclipse Adoptium / OpenJDK.
+La version, l'URL officielle et le SHA-256 figurent dans runtime-source.json.
+Licences et notices d'origine conservées dans runtime/legal et runtime/NOTICE.
+OpenJDK est distribué sous GPL v2 avec Classpath Exception.
+
+Le lanceur inclut le runtime Microsoft .NET 8 (licence MIT).
+Projet et licences : https://github.com/dotnet/runtime
+
+Bibliothèques Java dans lib/ (notices incluses dans les JAR) :
+- Android apksig : Apache License 2.0
+- zstd-jni : BSD 2-Clause, bibliothèques natives avec leurs licences incluses
+- JSON-java : licence Public Domain
+- TwelveMonkeys ImageIO : BSD 3-Clause
+
+Les fichiers originaux APK/APKM fournis par l'utilisateur ne sont pas inclus.
+La clé privée de signature de l'application Android n'est pas incluse.

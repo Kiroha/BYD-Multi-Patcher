@@ -1,0 +1,66 @@
+{
+  "updated_utc": "2026-10-24T13:25:13.007755+00:00",
+  "objective": "Lower Waze background activity while preserving tablet responsiveness and fast opening after vehicle wake; zero CPU is not required.",
+  "installed_vehicle_apk": "Waze/output/Waze-5.25.5.0-BYD-retained-pause-v4-complete/apks/base.apk",
+  "installed_sha256": "660fa1b149102cd7e51a871319faac8e48f23c435fd4f94a2923869f7b23aab0",
+  "release_debuggable": false,
+  "vehicle_serial": "100.70.244.124:5555",
+  "adb_server_port": 5041,
+  "adb_executable": "/mnt/d/BYD-Waze-Windows-vm/sdk/platform-tools/adb.exe",
+  "vm_serial": "emulator-5558",
+  "completed": [
+    "126 Java checks",
+    "native UBSan and mutation tests",
+    "v4 VM pause/resume and UI/Home cycles",
+    "v4 vehicle update preserving data and three splits",
+    "vehicle exact inactivity absent / analytics present confirmed",
+    "user confirmed normal map and fast re-open",
+    "real user route-stop: GPS/network subscriptions stopped with same process",
+    "vehicle noninstrumented CPU observed 9.24 to 3.464 percent of one core; JIT is a confounder",
+    "temporary vehicle probe removed",
+    "source snapshot and release/rollback APKs preserved outside app/build",
+    "real BYD sleep/wake: process 6415 started by BootReceiver without manual Waze UI",
+    "manual opening reused process 6415; user confirmed substantially faster loading",
+    "complete standalone packaging preserves the 12 DEX, assets, Java services and all native payloads",
+    "fresh standalone VM install without inherited splits or Google Play Services passes splash to onboarding"
+  ],
+  "pending": "Test the complete standalone APK on the second BYD; account login and live navigation are not validated by the fresh VM test. Earlier GPU, Dashcast cluster, voice and real-road GNSS limitations remain.",
+  "vehicle_cycle_evidence": "app/build/waze-idle/retained-pause/runtime/car-vehicle-cycle-v4/",
+  "before_cycle_boot_id": "1f6808e4-4b70-4a46-99f7-f9ef69048c33",
+  "before_cycle_waze_pid": "",
+  "constraints": [
+    "Do not launch Waze UI automatically on vehicle. User performs manual opens.",
+    "No ADB polling during vehicle sleep; wait for user awake confirmation.",
+    "No synthetic navigation or force-idle on vehicle.",
+    "Do not wipe/uninstall Waze, kill global ADB server, change profiling policy, or use root.",
+    "Native v4 and Java sources frozen; no additional performance changes needed absent test failure."
+  ],
+  "not_validated": [
+    "GPU usage",
+    "Dashcast cluster with new prototype",
+    "voice / fresh GNSS fix on real road"
+  ],
+  "report": "docs/WAZE_RETAINED_PAUSE_PROTOTYPE.md",
+  "current_state": "Original BYD prototype runtime already validated. Distribution repaired: public v4.apk and v4-complet.apk are the same complete standalone. Fresh VM launch passes onboarding; second BYD confirmation pending.",
+  "installed_vehicle_packaging": "Historical base-only update with three pre-existing splits; physical vehicle was not updated to the new standalone by this repair.",
+  "distribution": {
+    "standalone_apk": "Waze/output/Waze-5.25.5.0-BYD-retained-pause-v4-complet.apk",
+    "standalone_sha256": "ee7ebc80c402542d372be43ac7c78ffcd5b8485d20e26e5b44c7f698ddab0ffe",
+    "compatibility_filename": "Waze/output/Waze-5.25.5.0-BYD-retained-pause-v4.apk",
+    "windows_copy": "C:\\Users\\carre\\Downloads\\Waze-5.25.5.0-BYD-retained-pause-v4-complet.apk",
+    "min_android_api": 29,
+    "abi": "arm64-v8a",
+    "standalone_native_libraries": 10,
+    "base_only_sha256": "660fa1b149102cd7e51a871319faac8e48f23c435fd4f94a2923869f7b23aab0",
+    "split_fallback_zip": "Waze/output/Waze-5.25.5.0-BYD-retained-pause-v4-complete.zip",
+    "split_fallback_apks": "Waze/output/Waze-5.25.5.0-BYD-retained-pause-v4-complete.apks",
+    "fresh_install_evidence": "app/build/waze-idle/standalone-repair/fresh-runtime-result.json",
+    "fresh_install_result": "Passed splash to initial location-permission onboarding; one base APK, no inherited splits, fresh Waze user data, Google Play Services absent for user10.",
+    "fresh_install_platform": "Android 15 VM with ARM64 translation; not another BYD",
+    "not_validated": [
+      "account login",
+      "live navigation",
+      "standalone on second BYD"
+    ]
+  }
+}

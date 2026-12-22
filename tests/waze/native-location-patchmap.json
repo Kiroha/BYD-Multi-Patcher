@@ -1,0 +1,35 @@
+{
+  "base_sha256": "c06f037edcd02dea627270109d1a1bfebc702acb11879afd5cb6deb0a4a77f98",
+  "edits": [
+    {
+      "dex": "classes6.dex",
+      "offset": 3478764,
+      "before": "2206a0027010a505060022019f0262041f48160430757030a205410562041f4816048813",
+      "after": "71108bc607000a013801060071108cc607000a0122064d17120270305ec6160211060000",
+      "owner": [
+        "Lcom/waze/location/z;",
+        "c",
+        10868
+      ]
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3488332,
+      "before": "5433912f",
+      "after": "2900ebff",
+      "owner": [
+        "Lcom/waze/location/as;",
+        "invokeSuspend",
+        11031
+      ]
+    },
+    {
+      "dex": "classes6.dex",
+      "offset": 3478944,
+      "before": "910000000a00",
+      "after": "480000005300",
+      "kind": "try_item",
+      "code": 3478604
+    }
+  ]
+}

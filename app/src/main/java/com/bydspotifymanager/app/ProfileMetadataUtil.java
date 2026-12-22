@@ -1,6 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -82,11 +81,11 @@ final class ProfileMetadataUtil {
     }
 
     /** Build a DexMetadata .dm whose primary.prof matches the final APK's DEX CRC32 values. */
-    static void createMatchingDm(Context context, File apk, File outDm) throws Exception {
+    static void createMatchingDm(PatchEnvironment context, File apk, File outDm) throws Exception {
         Map<String, Long> dexCrcs = readDexCrcs(apk);
         boolean profileWritten = false;
 
-        try (InputStream raw = context.getAssets().open(DM_ASSET);
+        try (InputStream raw = context.openAsset(DM_ASSET);
              ZipInputStream zin = new ZipInputStream(new BufferedInputStream(raw));
              ZipOutputStream zout = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(outDm)))) {
             ZipEntry src;

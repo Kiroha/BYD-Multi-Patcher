@@ -1,7 +1,5 @@
 package com.bydspotifymanager.app;
 
-import android.content.Context;
-
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -33,8 +31,8 @@ final class WazeDebugLoggerInjector {
 
     private WazeDebugLoggerInjector() {}
 
-    static void inject(Context context, File inputApk, File outputApk) throws Exception {
-        if (context == null) throw new IllegalArgumentException("Context is required for Waze debug logger injection");
+    static void inject(PatchEnvironment context, File inputApk, File outputApk) throws Exception {
+        if (context == null) throw new IllegalArgumentException("Patch environment is required for Waze debug logger injection");
         if (inputApk == null || !inputApk.isFile()) throw new IOException("Patched Waze base.apk is missing");
 
         byte[] manifest;
@@ -48,7 +46,7 @@ final class WazeDebugLoggerInjector {
                     manifest, LOGGER_PROVIDER, LOGGER_AUTHORITY, true);
             dexName = nextDexName(zip);
         }
-        try (InputStream in = context.getAssets().open(LOGGER_ASSET)) {
+        try (InputStream in = context.openAsset(LOGGER_ASSET)) {
             loggerDex = IoUtil.readAll(in);
         }
         if (loggerDex.length < 256 || loggerDex[0] != 'd' || loggerDex[1] != 'e'
