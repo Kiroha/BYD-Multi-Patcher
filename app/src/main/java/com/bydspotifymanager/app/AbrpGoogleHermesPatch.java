@@ -4,11 +4,11 @@ import java.security.MessageDigest;
 
 /** Optional, exact-profile ABRP JavaScript gates for a vehicle without Google Play Services. */
 final class AbrpGoogleHermesPatch {
-    /* These edits compose after the existing, SHA-256-pinned 7.1.12 layout/TTS patch.
+    /* These edits compose after the existing, SHA-256-pinned 7.1.12 / 8.0.4 layout/TTS patch.
      * Verification reverses only the declared edits and rechecks that complete pin.
      * In particular, a repaired HBC footer alone never authenticates changed bytecode.
      */
-    private static final Edit[] PLAY_SERVICES = {
+    private static final Edit[] PLAY_SERVICES_7112 = {
             // #12147 isGoogleSignInAvailable: synchronous false, with no native bridge call.
             edit("Google sign-in availability", 0x00a25919,
                     "3402003b040202", "96007600100000"),
@@ -47,7 +47,7 @@ final class AbrpGoogleHermesPatch {
                     "45020201fef6", "960296029602")
     };
 
-    private static final Edit[] ANALYTICS = {
+    private static final Edit[] ANALYTICS_7112 = {
             // #16345/#16346/#16347: stop screen/event/property forwarding to Firebase.
             // Prefixes cover whole original instructions; unreachable filler stays valid HBC.
             edit("Firebase screen forwarding", 0x00a6f961,
@@ -62,10 +62,63 @@ final class AbrpGoogleHermesPatch {
                     "340100890601", "930076009300")
     };
 
+    /* ABRP 8.0.4 / Hermes v99. Same intent as the 7.1.12 tables above; offsets, jump
+     * encodings and function ids were re-derived for the 8.0.4 bundle (see tests/abrp/HERMES804.md).
+     */
+    private static final Edit[] PLAY_SERVICES_804 = {
+            // #13250 isGoogleSignInAvailable: synchronous false, no native bridge call.
+            edit("Google sign-in availability", 0x00c7de93,
+                    "3402003b040202", "96007600100000"),
+            // #25399 combiner of selectIsAndroidAutomotiveWithoutPlayServices (Premium,
+            // AccountScreen and, new in 8.0.4, redeemPromo use the no-Play path).
+            edit("Play purchase/restore UI gate", 0x00d5fd4d,
+                    "3401003b010100", "95007600100000"),
+            // #1189 +0x51: skip only the background FCM handler setup.
+            edit("FCM background-handler registration", 0x009e078c,
+                    "45030202d392", "930076009300"),
+            // #62647 +0x3c: keep Expo notification handling, jump over FCM onMessage setup
+            // to the cleanup closure creation (+0x89).
+            edit("FCM foreground-listener registration", 0x011f15de,
+                    "3b030201", "af4d9300"),
+            // #72119 cleanup: no FCM unsubscribe was registered; keep Expo subscription.remove().
+            edit("FCM foreground-listener cleanup", 0x01333175,
+                    "3b02010193006c020200", "93009300930093009300"),
+            // #67745 generator initial state: target +0xfb (stock terminal block, state=3,
+            // {value:undefined, done:true}) instead of +0x192.
+            edit("FCM token effect completion", 0x012bd4df,
+                    "d54e0100000c0d", "d5b70000000c0d"),
+            // #66495 subscriptions generator, after rejectWithValue/environment setup:
+            // JmpLong to its existing rejection completion at +0x20e before initConnection.
+            edit("Play subscriptions initialization", 0x01285c89,
+                    "b13c0e090e0000", "b09fffffff930e"),
+            // Expo Camera #7112 static capability and #44933 getSupportedFeatures:
+            // isModernBarcodeScannerAvailable false; launchScanner's stock guard wins.
+            edit("Play scanner static capability", 0x00be979b,
+                    "4507070550f4", "960796079607"),
+            edit("Play scanner feature capability", 0x010094b8,
+                    "4502020150f4", "960296029602")
+    };
+
+    private static final Edit[] ANALYTICS_804 = {
+            // #27097-#27100: screen/event/property forwarding and runtime enable/user ID.
+            edit("Firebase screen forwarding", 0x00d761c8,
+                    "3401003b020102", "93007600100000"),
+            edit("Firebase event forwarding", 0x00d76228,
+                    "3401003b020102", "93007600100000"),
+            edit("Firebase user-property forwarding", 0x00d76270,
+                    "34010093009308", "93007600100000"),
+            edit("Firebase runtime enable and user ID", 0x00d7634e,
+                    "340100890601", "930076009300")
+    };
+
     private AbrpGoogleHermesPatch() {}
 
     static boolean supports(AbrpVersionProfile profile) {
-        return profile == AbrpVersionProfile.VERSION_7112;
+        return profile == AbrpVersionProfile.VERSION_7112 || profile == AbrpVersionProfile.VERSION_804;
+    }
+
+    private static boolean is804(AbrpVersionProfile profile) {
+        return profile == AbrpVersionProfile.VERSION_804;
     }
 
     static byte[] patch(byte[] input, AbrpVersionProfile profile,
@@ -75,8 +128,8 @@ final class AbrpGoogleHermesPatch {
         AbrpPatchUtil.verifyPatchedHermes(input, automaticAppearance, nativeTts);
         if (!disableGooglePlayServices && !disableGoogleAnalytics) return input;
         byte[] output = input.clone();
-        apply(output, PLAY_SERVICES, disableGooglePlayServices);
-        apply(output, ANALYTICS, disableGoogleAnalytics);
+        apply(output, is804(profile) ? PLAY_SERVICES_804 : PLAY_SERVICES_7112, disableGooglePlayServices);
+        apply(output, is804(profile) ? ANALYTICS_804 : ANALYTICS_7112, disableGoogleAnalytics);
         repairFooter(output);
         normalizeAndVerify(output, profile, automaticAppearance, nativeTts,
                 disableGooglePlayServices, disableGoogleAnalytics);
@@ -93,13 +146,14 @@ final class AbrpGoogleHermesPatch {
             AbrpPatchUtil.verifyPatchedHermes(input, automaticAppearance, nativeTts);
             return input;
         }
-        if (input == null || input.length != AbrpHermes7112.LENGTH) {
-            throw new IllegalArgumentException("Unexpected ABRP 7.1.12 Google-options Hermes length");
+        int length = is804(profile) ? AbrpHermes804.LENGTH : AbrpHermes7112.LENGTH;
+        if (input == null || input.length != length) {
+            throw new IllegalArgumentException("Unexpected ABRP 7.1.12 / 8.0.4 Google-options Hermes length");
         }
         verifyFooter(input);
         byte[] normalized = input.clone();
-        restore(normalized, PLAY_SERVICES, disableGooglePlayServices);
-        restore(normalized, ANALYTICS, disableGoogleAnalytics);
+        restore(normalized, is804(profile) ? PLAY_SERVICES_804 : PLAY_SERVICES_7112, disableGooglePlayServices);
+        restore(normalized, is804(profile) ? ANALYTICS_804 : ANALYTICS_7112, disableGoogleAnalytics);
         repairFooter(normalized);
         AbrpPatchUtil.verifyPatchedHermes(normalized, automaticAppearance, nativeTts);
         return normalized;
@@ -108,7 +162,7 @@ final class AbrpGoogleHermesPatch {
     private static void requireSupported(AbrpVersionProfile profile, boolean playServices, boolean analytics) {
         if ((playServices || analytics) && !supports(profile)) {
             throw new IllegalArgumentException(
-                    "Les options Google nécessitent l'original ABRP 7.1.12 / 6050 pris en charge.");
+                    "Les options Google nécessitent l'original ABRP 7.1.12 / 6050 ou 8.0.4 / 6166 pris en charge.");
         }
     }
 

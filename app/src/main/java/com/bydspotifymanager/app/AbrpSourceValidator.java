@@ -76,8 +76,7 @@ final class AbrpSourceValidator {
             if (!apkNames.equals(profile.apkNames)) {
                 return new Validation(false, "ABRP APKM variant mismatch for " + profile.versionName
                         + ": expected exactly " + profile.apkNames.size() + " APK files ("
-                        + (profile == AbrpVersionProfile.VERSION_7112 ? "arm64-v8a + arm-v7a" : "universal")
-                        + ", 120-640dpi, 24 languages); found " + apkCount + ".", apkCount);
+                        + profile.variantLabel + ", 24 languages); found " + apkCount + ".", apkCount);
             }
 
             ZipEntry baseEntry = bundle.getEntry("base.apk");
@@ -107,8 +106,7 @@ final class AbrpSourceValidator {
                 }
             }
             return new Validation(true, "Verified original ABRP " + profile.versionName
-                    + " APKM · " + (profile == AbrpVersionProfile.VERSION_7112 ? "ARM" : "universal")
-                    + " 120-640dpi · " + apkCount + " APK splits", apkCount, profile);
+                    + " APKM · " + profile.variantLabel + " · " + apkCount + " APK splits", apkCount, profile);
         } catch (Exception e) {
             return new Validation(false, e.getClass().getSimpleName() + ": " + e.getMessage(), 0);
         } finally {

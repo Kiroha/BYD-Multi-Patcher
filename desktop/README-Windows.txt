@@ -2,7 +2,7 @@ BYD Multi Patcher — Windows x64
 
 1. Extraire entièrement le ZIP dans un dossier (le chemin peut contenir des espaces).
 2. Ouvrir « BYD Multi Patcher.exe ».
-3. Choisir ABRP 7.1.7 / 7.1.8 / 7.1.12, Spotify 9.1, Spotify 8.9 ou Waze 5.25.5.0 / 5.24.0.1, puis le bundle APKM original (base et splits).
+3. Choisir ABRP 7.1.7 / 7.1.8 / 7.1.12 / 8.0.4, Spotify 9.1, Spotify 8.9 ou Waze 5.25.5.0 / 5.24.0.1, puis le bundle APKM original (base et splits).
 4. Choisir un dossier de sortie et les options du patch.
    Le programme crée un nouveau sous-dossier pour chaque résultat.
 5. Cliquer sur « Créer les APK patchés » et attendre la fin du journal.
@@ -51,10 +51,10 @@ ont été contrôlés avec le moteur Java Windows natif. Les huit combinaisons
 d'options ABRP ont été vérifiées sur le bundle original 7.1.8 fourni. Le rendu
 audio et le fonctionnement dans la voiture restent à valider sur le véhicule.
 
-ABRP 7.1.12 : deux options indépendantes, désactivées par défaut, permettent de
+ABRP 7.1.12 et 8.0.4 : deux options indépendantes, désactivées par défaut, permettent de
 désactiver les intégrations Google Play Services (push Firebase, connexion Google
 native, achats Google Play et scanner Google) et Firebase Analytics. Elles sont
-activables après vérification du bundle 7.1.12 ; les anciens profils ne les prennent
+activables après vérification du bundle 7.1.12 ou 8.0.4 ; les anciens profils ne les prennent
 pas en charge. Le compte ABRP ordinaire, la navigation et les fonctions BYD sont
 conservés. Les SDK restent embarqués et toutes les connexions Google ne sont pas
 bloquées. Repatcher puis réinstaller ABRP pour changer ces choix.
@@ -62,7 +62,13 @@ bloquées. Repatcher puis réinstaller ABRP pour changer ces choix.
 ABRP 7.1.12 : « Carte ABRP allégée (sans bâtiments 3D) » retire uniquement
 les bâtiments décoratifs des styles ABRP standard jour et nuit. La perspective,
 les routes, les noms, les bornes, le GPS et les données batterie sont conservés.
-Cette option, désactivée par défaut, nécessite le bundle 7.1.12 vérifié.
+Cette option, désactivée par défaut, nécessite le bundle 7.1.12 vérifié ;
+elle n'existe pas pour ABRP 8.0.4, qui propose sa propre option de carte basse définition.
 Elle ne couvre pas les cartes satellite ni les styles Mapbox distants.
 Repatcher et réinstaller pour l'appliquer. Le gain de fluidité reste à mesurer
 sur la voiture ; la cadence du guidage n'est pas modifiée.
+
+ABRP 8.0.4 (6166) : télécharger sur APKMirror le bundle arm64-v8a, 480-640dpi,
+Android 10+ (minimum Android 10). Les modifications 8.0.4 sont vérifiées sur
+l'APK mais pas encore sur la voiture ; en voix native BYD, targetSdk reste 28
+alors que minSdk vaut 29 (installation à confirmer sur la voiture).

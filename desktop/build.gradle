@@ -41,7 +41,7 @@ dependencies {
 }
 
 tasks.register('preparePatchAssets', Sync) {
-    dependsOn ':app:dexLhsHook', ':app:dexAutoResume', ':app:dexClusterBridge', ':app:dexAbrpDirectHook', ':app:dexAbrpDirectHook7112',
+    dependsOn ':app:dexLhsHook', ':app:dexAutoResume', ':app:dexClusterBridge', ':app:dexAbrpDirectHook', ':app:dexAbrpDirectHook7112', ':app:dexAbrpDirectHook804',
             ':app:dexWazeDebugLogger', ':app:dexAbrpDebugLogger'
     into layout.buildDirectory.dir('generated/patchAssets/patch-assets')
     from '../app/src/main/assets'
@@ -49,6 +49,7 @@ tasks.register('preparePatchAssets', Sync) {
     from '../app/build/generated/autoResumeAssets'
     from '../app/build/generated/abrpDirectHookAssets'
     from '../app/build/generated/abrpDirectHook7112Assets'
+    from '../app/build/generated/abrpDirectHook804Assets'
     from '../app/build/generated/clusterBridgeAssets'
     from '../app/build/generated/wazeDebugLoggerAssets'
     from '../app/build/generated/abrpDebugLoggerAssets'

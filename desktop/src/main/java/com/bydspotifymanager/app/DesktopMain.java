@@ -25,11 +25,12 @@ public final class DesktopMain {
     private final JCheckBox noGooglePlay = check("Désactiver les intégrations Google Play Services", false);
     private final JCheckBox lightMap = check("Carte ABRP allégée (sans bâtiments 3D)", false);
     private final JCheckBox noAnalytics = check("Désactiver Firebase Analytics", false);
-    private final JLabel googleSupport = new JLabel("Options Google / carte allégée : sélectionnez un bundle ABRP 7.1.12 vérifié.");
+    private final JLabel googleSupport = new JLabel("Options Google / carte allégée : sélectionnez un bundle ABRP 7.1.12 ou 8.0.4 vérifié.");
     private final JCheckBox wazeNoGooglePlay = check("Compatibilité BYD sans Google Play Services", false);
     private final JLabel wazeGoogleSupport = new JLabel("Sélectionnez le bundle Waze 5.25.5.0 vérifié pour activer cette option.");
     private boolean wazeGoogleOptionsSupported;
     private boolean googleOptionsSupported;
+    private boolean lightMapSupported;
     private int sourceCheckGeneration;
     private final javax.swing.Timer sourceCheckTimer = new javax.swing.Timer(500, e -> checkGoogleOptionsSource());
     private final JCheckBox secondary = check("Seconde application Spotify", false), layout = check("Interface BYD", true), left = check("Lecteur à gauche", false), resume = check("Reprise automatique", true), badge = check("Badge sur l’icône", false);
@@ -74,13 +75,13 @@ public final class DesktopMain {
                 app.noAnalytics.setSelected(false);
                 app.lightMap.setSelected(true);
                 if (!app.settings().lightMap || app.settings().disableGooglePlayServices || app.settings().disableGoogleAnalytics) throw new AssertionError("Independent light map option");
-                app.googleOptionsSupported = true; app.updateGoogleOptionControls();
+                app.googleOptionsSupported = true; app.lightMapSupported = true; app.updateGoogleOptionControls();
                 if (!app.lightMap.isEnabled()) throw new AssertionError("Verified light map option disabled");
                 app.setBusy(true);
                 if (app.lightMap.isEnabled()) throw new AssertionError("Light map remains active during patch");
                 app.setBusy(false);
                 if (!app.lightMap.isEnabled()) throw new AssertionError("Light map option not restored");
-                app.googleOptionsSupported = false; app.updateGoogleOptionControls();
+                app.googleOptionsSupported = false; app.lightMapSupported = false; app.updateGoogleOptionControls();
                 if (app.lightMap.isEnabled()) throw new AssertionError("Unverified light map option enabled");
                 app.profile.setSelectedItem(DesktopPatchService.Profile.WAZE);
                 if (app.settings().lightMap) throw new AssertionError("Light map leaked into Waze");
@@ -118,7 +119,7 @@ public final class DesktopMain {
     private DesktopMain() {
         profile.setRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
-                String label = value == DesktopPatchService.Profile.ABRP ? "ABRP 7.1.7 / 7.1.8 / 7.1.12" : value == DesktopPatchService.Profile.WAZE ? "Waze" : value == DesktopPatchService.Profile.SPOTIFY_89 ? "Spotify 8.9" : "Spotify 9.1";
+                String label = value == DesktopPatchService.Profile.ABRP ? "ABRP " + AbrpVersionProfile.SUPPORTED_LABEL : value == DesktopPatchService.Profile.WAZE ? "Waze" : value == DesktopPatchService.Profile.SPOTIFY_89 ? "Spotify 8.9" : "Spotify 9.1";
                 return super.getListCellRendererComponent(list, label, index, selected, focus);
             }
         });
@@ -170,7 +171,7 @@ public final class DesktopMain {
             public void changedUpdate(javax.swing.event.DocumentEvent e) { changed(); }
             private void changed() {
                 sourceCheckGeneration++;
-                googleOptionsSupported = false;
+                googleOptionsSupported = false; lightMapSupported = false;
                 wazeGoogleOptionsSupported = false;
                 updateGoogleOptionControls();
                 googleSupport.setText("Options Google / carte allégée : vérification du bundle ABRP…");
@@ -188,7 +189,7 @@ public final class DesktopMain {
     private void updateGoogleOptionControls() {
         noGooglePlay.setEnabled(!busy && googleOptionsSupported);
         noAnalytics.setEnabled(!busy && googleOptionsSupported);
-        lightMap.setEnabled(!busy && googleOptionsSupported);
+        lightMap.setEnabled(!busy && lightMapSupported);
         wazeNoGooglePlay.setEnabled(!busy && wazeGoogleOptionsSupported);
     }
     private void checkGoogleOptionsSource() {
@@ -200,7 +201,7 @@ public final class DesktopMain {
         final String filename = source.getText().trim();
         final int generation = sourceCheckGeneration;
         if (filename.isEmpty()) {
-            googleSupport.setText("Options Google / carte allégée : sélectionnez un bundle ABRP 7.1.12 vérifié.");
+            googleSupport.setText("Options Google / carte allégée : sélectionnez un bundle ABRP 7.1.12 ou 8.0.4 vérifié.");
             return;
         }
         new SwingWorker<AbrpSourceValidator.Validation, Void>() {
@@ -212,14 +213,19 @@ public final class DesktopMain {
                 if (generation != sourceCheckGeneration) return;
                 try {
                     AbrpSourceValidator.Validation validation = get();
-                    googleOptionsSupported = validation != null && validation.ok && validation.profile == AbrpVersionProfile.VERSION_7112;
-                    if (validation != null && validation.ok && !googleOptionsSupported) {
-                        noGooglePlay.setSelected(false); noAnalytics.setSelected(false);
-                        lightMap.setSelected(false); prefs.putBoolean("option_abrp_light_map", false);
+                    boolean ok = validation != null && validation.ok;
+                    googleOptionsSupported = ok && AbrpGoogleHermesPatch.supports(validation.profile);
+                    lightMapSupported = ok && AbrpPerformanceHermesPatch.supports(validation.profile);
+                    if (ok && !googleOptionsSupported) { noGooglePlay.setSelected(false); noAnalytics.setSelected(false); }
+                    if (ok && !lightMapSupported) { lightMap.setSelected(false); prefs.putBoolean("option_abrp_light_map", false); }
+                    if (ok && !googleOptionsSupported) {
                         googleSupport.setText("Options Google et carte allégée indisponibles pour ABRP " + validation.profile.versionName + " ; choix désactivés.");
-                    } else googleSupport.setText(googleOptionsSupported ? "Options Google et carte allégée disponibles pour ABRP 7.1.12." : "Options Google / carte allégée : un bundle ABRP 7.1.12 vérifié est nécessaire.");
+                    } else if (ok && !lightMapSupported) {
+                        googleSupport.setText("Options Google disponibles pour ABRP " + validation.profile.versionName
+                                + " ; carte allégée : ABRP 7.1.12 uniquement (ABRP 8.0.4 a sa propre option de carte basse définition).");
+                    } else googleSupport.setText(googleOptionsSupported ? "Options Google et carte allégée disponibles pour ABRP " + validation.profile.versionName + "." : "Options Google / carte allégée : un bundle ABRP 7.1.12 ou 8.0.4 vérifié est nécessaire.");
                 } catch (Exception failure) {
-                    googleOptionsSupported = false;
+                    googleOptionsSupported = false; lightMapSupported = false;
                     googleSupport.setText("Options Google / carte allégée : le bundle ABRP n’a pas pu être vérifié.");
                 }
                 updateGoogleOptionControls();
@@ -271,7 +277,7 @@ public final class DesktopMain {
     private void updateOptions(JPanel spotifyCards) {
         DesktopPatchService.Profile p = (DesktopPatchService.Profile)profile.getSelectedItem();
         sourceCheckGeneration++;
-        googleOptionsSupported = false;
+        googleOptionsSupported = false; lightMapSupported = false;
         wazeGoogleOptionsSupported = false;
         if (p == DesktopPatchService.Profile.ABRP || p == DesktopPatchService.Profile.WAZE) sourceCheckTimer.restart();
         else sourceCheckTimer.stop();
@@ -309,8 +315,9 @@ public final class DesktopMain {
             if (!Files.isRegularFile(input)) throw new IllegalArgumentException("Le fichier source est introuvable.");
             if (Files.exists(destination) && !Files.isDirectory(destination)) throw new IllegalArgumentException("La sortie doit être un dossier.");
             if (profile.getSelectedItem() == DesktopPatchService.Profile.ABRP
-                    && (noGooglePlay.isSelected() || noAnalytics.isSelected() || lightMap.isSelected()) && !googleOptionsSupported) {
-                throw new IllegalArgumentException("Attendez la vérification du bundle ABRP 7.1.12 avant d’utiliser les options Google ou la carte allégée.");
+                    && ((noGooglePlay.isSelected() || noAnalytics.isSelected()) && !googleOptionsSupported
+                    || lightMap.isSelected() && !lightMapSupported)) {
+                throw new IllegalArgumentException("Attendez la vérification du bundle ABRP 7.1.12 ou 8.0.4 avant d’utiliser les options Google (carte allégée : 7.1.12 uniquement).");
             }
             if (profile.getSelectedItem() == DesktopPatchService.Profile.WAZE
                     && wazeNoGooglePlay.isSelected() && !wazeGoogleOptionsSupported) {

@@ -70,7 +70,7 @@ final class AbrpPerformanceHermesPatch {
     private static void requireSupported(AbrpVersionProfile profile, boolean lightMap) {
         if (lightMap && !supports(profile)) {
             throw new IllegalArgumentException(
-                    "La carte ABRP allégée nécessite l'original ABRP 7.1.12 / 6050 pris en charge.");
+                    "La carte ABRP allégée nécessite l'original ABRP 7.1.12 / 6050 (ABRP 8.0.4 n'embarque plus les styles de carte et a son propre réglage de carte basse définition).");
         }
     }
 

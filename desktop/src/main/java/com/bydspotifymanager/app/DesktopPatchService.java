@@ -125,8 +125,12 @@ public final class DesktopPatchService {
         progress.accept(validate(input, profile));
         if (profile == Profile.ABRP && (options.disableGooglePlayServices || options.disableGoogleAnalytics || options.lightMap)) {
             AbrpSourceValidator.Validation source = AbrpSourceValidator.validateSource(input.toFile());
-            if (!source.ok || source.profile != AbrpVersionProfile.VERSION_7112) {
-                throw new IllegalArgumentException("Les options Google et la carte allégée nécessitent le bundle ABRP 7.1.12 vérifié.");
+            if ((options.disableGooglePlayServices || options.disableGoogleAnalytics)
+                    && (!source.ok || !AbrpGoogleHermesPatch.supports(source.profile))) {
+                throw new IllegalArgumentException("Les options Google nécessitent le bundle ABRP 7.1.12 ou 8.0.4 vérifié.");
+            }
+            if (options.lightMap && (!source.ok || !AbrpPerformanceHermesPatch.supports(source.profile))) {
+                throw new IllegalArgumentException("La carte allégée nécessite le bundle ABRP 7.1.12 vérifié (ABRP 8.0.4 a sa propre option de carte basse définition).");
             }
         }
         if (profile == Profile.WAZE && options.disableGooglePlayServices) {

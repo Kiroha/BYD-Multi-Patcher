@@ -1,6 +1,6 @@
 # ABRP native DEX version regressions
 
-These checks use the supplied original ABRP 7.1.8 and 7.1.12 `base.apk` files.
+These checks use the supplied original ABRP 7.1.8, 7.1.12 and 8.0.4 `base.apk` files.
 They validate the production `AbrpDexUtil` helpers independently of Android,
 Gradle and signing. Pass one or more fixture APKs in any order:
 
@@ -11,6 +11,7 @@ javac --release 17 -d "$out" \
   app/src/main/java/com/bydspotifymanager/app/AbrpDexUtil.java \
   tests/abrp/AbrpNativeDexTest.java
 java -cp "$out" com.bydspotifymanager.app.AbrpNativeDexTest \
+  /path/to/original-8.0.4/base.apk \
   /path/to/original-7.1.12/base.apk \
   /path/to/original-7.1.8/base.apk \
   /path/to/previously-patched-7.1.7/base.apk
@@ -72,6 +73,76 @@ The exact fifteen constructor/method signatures match the existing Cerence
 facade; the test decodes the actual method and prototype tables before and
 after redirection. Selecting French still uses the shared Cerence language
 asset and voice selector.
+
+## 8.0.4 layout and instruction changes
+
+The supplied 8.0.4 (6166) base APK has SHA-256
+`92df8cf6915b5086bcb97ca4ca8b3b622da67121179ab1a2f575cca2716c0b26`.
+It ships three stock DEX files (`classes.dex` 10,020,088 B, `classes2.dex`
+8,824,140 B, `classes3.dex` 4,092,628 B). MainApplication (class_def #1016, flags
+`0x11` -> `0x01` at `0x126174`), Mapbox/Nitro location and the fifteen stock
+TextToSpeech method references are all in `classes2.dex` (SHA-256
+`d1759d6a987a1f9f27a7a7d924c829474cc467501c75d390637fb21a8ca5b57a`). The other
+two DEX files only carry type ids for these classes. The engine applies the three
+edits sequentially to `classes2.dex` and must place its runtime hook in the next
+free slot, **`classes4.dex`** (7.1.12 used `classes3.dex`, which is a stock DEX
+here and must never be overwritten).
+
+The test applies all six edit orders, requires identical bytes, verifies every
+feature, and checks the GPS-only and no-native-TTS cases, repatch, tampered
+anchors/patched words, and a resized (unknown-length) DEX, exactly as for 7.1.12.
+
+| Native target | Instruction offset | Method index | Original code item |
+| --- | --- | --- | --- |
+| Mapbox `getDeviceLocationProvider(Context, Type, Request, String, Looper)` | `0x31bd7c` | `0x357d` | 123 words, 9 registers, 6 arguments |
+| Nitro `selectAndroidProviderRoute` | `0x3795f4` | `0x52f1` | 15 words, 3 registers, 2 arguments |
+| Nitro `isGooglePlayServicesAvailable` | `0x38bd8c` | `0x59ee` | 16 words, 2 registers, 1 argument |
+| Background `startNativeLocationUpdates(Long)` | `0x39af08` (+`0xbc` = `0x39afc4`) | `0x5d1d` | 221 words, 15 registers, 2 arguments |
+
+Differences from the 7.1.12 edits (all per-profile fields of the layout, so the
+7.1.x edits stay byte-for-byte unchanged):
+
+- Mapbox registers are `this`=v3 (reused by R8 as the `LocationService` tag,
+  first word `0x031a`), type v5, provider name v7, Looper v8, and the Google
+  availability flag is **v0**. The prologue becomes
+  `const-string v3 "LocationService"; sget-object v5 ANDROID; const-string v7 "gps";
+  const/4 v0 #0; nop; goto +9`. The 7.1.x `const/4 v1` would leave v0 unassigned at
+  the later `if-eqz v0`.
+- Route is identical to 7.1.12 (`sget-object v0 PLATFORM; return-object v0; 12 nop`).
+  `isGooglePlayServicesAvailable` has 2 registers (`this`=v1), so the same
+  `const/4 v0 #0; return v0; 14 nop` is safe.
+- The background selector's `if-ne v0,v3,+0xe` (`0x3033 0x000e`, 188 bytes after the
+  code start instead of 36) becomes two NOPs; the method prototype is now
+  `(Ljava/lang/Long;)V` with 2 argument registers.
+- TTS: string #13115 at `0x659089`, edit byte `0x6590a9` (`h` -> `i`); the sort window
+  between `TextToSpeech$OnInitListener;` and `UtteranceProgressListener;` still holds,
+  and the same fifteen method references match the facade.
+
+### 8.0.4 native Google guards (`AbrpGoogleNativePolicy`)
+
+Guards are selected by exact DEX entry **and** length, so only the three that match
+the given DEX are applied or verified, and an entry that carries guards but has an
+unknown length fails closed.
+
+| Guard | DEX | Method index | Code offset | Registers / words | Edit |
+| --- | --- | --- | --- | --- | --- |
+| Billing `RNIapModule.initConnection` | `classes.dex` | `13166` | `0x58acb0` | 7 / 145 | words 3..10 (iget, iget, invoke, move-result) -> `const/4 v0 #1` + 7 nops (7.1.12: words 5..12) |
+| `HybridSignInTemplate.isGoogleSignInAvailable` | `classes2.dex` | `26137` | `0x3b953c` | 4 / 26 | words 0..1 -> `const/4 v0 #0; return v0` |
+| `ReactNativeFirebaseMessagingModule.getConstants` | `classes2.dex` | `41487` | `0x4424f8` | 3 / 64 | whole body: HashMap with the three keys, all `Boolean.FALSE` |
+
+The obfuscated rejection helper is `Lr4d;.c(Promise,String,String)V` (7.1.12:
+`LNg/p;.l`) and its identity, the `E_NOT_PREPARED` string and every HashMap /
+Boolean / key-string index are pinned in the guard. Run the guard test with
+`GooglePolicyTest <base.apk> <out-dir> --native-only` when the manifest policy of
+that profile is covered elsewhere.
+
+## Not verified for 8.0.4
+
+Static validation only (dexdump and structural/branch checks by the mapping and
+verification passes, byte equality of the production output with the verified
+patched `classes2.dex`). No ART verifier/dex2oat run and no on-car test of
+location or TTS. `nativeBydTts` keeps `targetSdk` 28 for the Cerence facade, which
+still needs an on-car install check on this minSdk 29 / targetSdk 36 build.
 
 ## Static evidence and remaining runtime checks
 

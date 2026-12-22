@@ -435,11 +435,11 @@ public class MainActivity extends AppCompatActivity {
             sourceApk = sourceFileForProfile("abrp");
             clearIconPreviews();
             refreshPackages();
-            if (resetProgress) showProgress(0, "READY", "Choose the original ABRP 7.1.7 / 7.1.8 / 7.1.12 file, then install the patched version.");
+            if (resetProgress) showProgress(0, "READY", "Choose the original ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " file, then install the patched version.");
             if (sourceApk.isFile()) validateStoredSource();
             else {
                 setCurrentSourceValid(false);
-                txtSourceStatus.setText("Choose the ABRP 7.1.7 / 7.1.8 / 7.1.12 file to start.");
+                txtSourceStatus.setText("Choose the ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " file to start.");
             }
             updatePatchButton();
             return;
@@ -882,7 +882,7 @@ public class MainActivity extends AppCompatActivity {
 
     private volatile AbrpVersionProfile abrpSourceProfile;
     private AbrpVersionProfile abrpTargetProfile() {
-        return abrpSourceProfile == null ? AbrpVersionProfile.VERSION_7112 : abrpSourceProfile;
+        return abrpSourceProfile == null ? AbrpVersionProfile.VERSION_804 : abrpSourceProfile;
     }
 
     private String currentProfileCode() {
@@ -1013,7 +1013,7 @@ public class MainActivity extends AppCompatActivity {
         final File target = sourceFileForProfile(profile);
         final boolean waze = isWazeProfileCode(profile);
         final boolean abrp = "abrp".equals(profile);
-        final String product = abrp ? "ABRP 7.1.7 / 7.1.8 / 7.1.12 file"
+        final String product = abrp ? "ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " file"
                 : (waze ? "Waze APKM" : ("89".equals(profile) ? "Spotify 8.9 APKM" : "Spotify 9.1 APKM"));
         setBusy(true, "Copying selected " + product + "…");
         showIndeterminate("VERIFYING SOURCE", "Copying and checking " + product + "…");
@@ -1309,15 +1309,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateAbrpGoogleOptions() {
-        boolean supported = abrpSourceProfile == AbrpVersionProfile.VERSION_7112;
-        if (abrpSourceProfile != null && !supported) {
+        boolean googleSupported = abrpSourceProfile != null && AbrpGoogleHermesPatch.supports(abrpSourceProfile);
+        boolean lightMapSupported = abrpSourceProfile != null && AbrpPerformanceHermesPatch.supports(abrpSourceProfile);
+        if (abrpSourceProfile != null && !googleSupported) {
             switchAbrpDisableGooglePlayServices.setChecked(false);
             switchAbrpDisableGoogleAnalytics.setChecked(false);
-            switchAbrpLightMap.setChecked(false);
         }
-        switchAbrpDisableGooglePlayServices.setEnabled(!patchBusy && supported);
-        switchAbrpDisableGoogleAnalytics.setEnabled(!patchBusy && supported);
-        switchAbrpLightMap.setEnabled(!patchBusy && supported);
+        if (abrpSourceProfile != null && !lightMapSupported) switchAbrpLightMap.setChecked(false);
+        switchAbrpDisableGooglePlayServices.setEnabled(!patchBusy && googleSupported);
+        switchAbrpDisableGoogleAnalytics.setEnabled(!patchBusy && googleSupported);
+        switchAbrpLightMap.setEnabled(!patchBusy && lightMapSupported);
     }
 
     private void patchAndInstallAbrp() { patchAbrp(false); }
@@ -1331,12 +1332,13 @@ public class MainActivity extends AppCompatActivity {
         final boolean disableGooglePlayServices = switchAbrpDisableGooglePlayServices.isChecked();
         final boolean disableGoogleAnalytics = switchAbrpDisableGoogleAnalytics.isChecked();
         final boolean lightMap = switchAbrpLightMap.isChecked();
-        if (lightMap && abrpSourceProfile != AbrpVersionProfile.VERSION_7112) {
-            Toast.makeText(this, "La carte allégée nécessite le bundle ABRP 7.1.12 vérifié.", Toast.LENGTH_LONG).show();
+        if (lightMap && (abrpSourceProfile == null || !AbrpPerformanceHermesPatch.supports(abrpSourceProfile))) {
+            Toast.makeText(this, "La carte allégée nécessite le bundle ABRP 7.1.12 vérifié (ABRP 8.0.4 intègre déjà une option de carte basse définition).", Toast.LENGTH_LONG).show();
             return;
         }
-        if ((disableGooglePlayServices || disableGoogleAnalytics) && abrpSourceProfile != AbrpVersionProfile.VERSION_7112) {
-            Toast.makeText(this, "Les options Google nécessitent le bundle ABRP 7.1.12 vérifié.", Toast.LENGTH_LONG).show();
+        if ((disableGooglePlayServices || disableGoogleAnalytics)
+                && (abrpSourceProfile == null || !AbrpGoogleHermesPatch.supports(abrpSourceProfile))) {
+            Toast.makeText(this, "Les options Google nécessitent le bundle ABRP 7.1.12 ou 8.0.4 vérifié.", Toast.LENGTH_LONG).show();
             return;
         }
         final String cerenceLanguageTag;
@@ -1668,7 +1670,7 @@ public class MainActivity extends AppCompatActivity {
         if (engineAbrp) {
             PackageInfo installed = installedPackageInfo(BuildConfigData.ABRP_PACKAGE);
             if (!currentSourceValid()) {
-                btnPatchInstall.setText("SELECT ABRP 7.1.7 / 7.1.8 / 7.1.12 APKM");
+                btnPatchInstall.setText("SELECT ABRP " + AbrpVersionProfile.SUPPORTED_LABEL + " APKM");
             } else if (installed == null) {
                 btnPatchInstall.setText("INSTALL ABRP " + abrpTargetProfile().versionName);
             } else if (installed.getLongVersionCode() == abrpTargetProfile().versionCode) {
@@ -1842,7 +1844,7 @@ public class MainActivity extends AppCompatActivity {
                     .append("Supported ABRP versions: ").append(AbrpVersionProfile.SUPPORTED_LABEL)
                     .append("; selected: ").append(abrpTargetProfile().versionName).append(" (")
                     .append(abrpTargetProfile().versionCode).append(")\n")
-                    .append("ABRP source type: APKM ARM (7.1.12) or universal (7.1.7 / 7.1.8), 120-640dpi split bundle\n")
+                    .append("ABRP source type: " + abrpTargetProfile().variantLabel + " split bundle\n")
                     .append("Direct BYD battery data: ").append(switchAbrpDirectBattery != null && switchAbrpDirectBattery.isChecked()).append("\n")
                     .append("Default appearance Automatic (Day/Night): ").append(switchAbrpAutoDayNight != null && switchAbrpAutoDayNight.isChecked()).append("\n")
                     .append("BYD native Cerence TTS: ").append(switchAbrpNativeTts != null && switchAbrpNativeTts.isChecked()).append("\n")

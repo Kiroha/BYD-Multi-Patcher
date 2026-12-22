@@ -1,4 +1,4 @@
-# Optional Google integrations: ABRP 7.1.12 / 6050
+# Optional Google integrations: ABRP 7.1.12 / 6050 and 8.0.4 / 6166
 
 The JavaScript overlay is `AbrpGoogleHermesPatch`. It composes **after** the
 existing appearance/layout/TTS patch, with two independent options:
@@ -10,14 +10,43 @@ existing appearance/layout/TTS patch, with two independent options:
   functions (events, screens, user properties, runtime collection/user ID).
 
 Both options default to false. No overlay bytes are changed or copied in this
-case. Enabled options require the exact supported original **7.1.12 / 6050**;
-the overlay explicitly rejects 7.1.7 and 7.1.8 instead of claiming an untested
-port. Existing options and outputs for those versions remain available.
+case. Enabled options require the exact supported original **7.1.12 / 6050**
+or **8.0.4 / 6166**; each profile has its own pinned edit table (9 Play Services
+and 4 Analytics edits). The overlay explicitly rejects 7.1.7 and 7.1.8 instead
+of claiming an untested port. Existing options and outputs for those versions remain available.
 
 This is one layer of the feature. Manifest policy is implemented by
 `AbrpGooglePolicyUtil`, and native bridge guards by `AbrpGoogleNativePolicy`;
 the installation engine composes and verifies all three layers. The existing
 Android GPS patch remains independent.
+
+## ABRP 8.0.4 / 6166 table
+
+The 8.0.4 bundle is Hermes v99 (22,846,760 bytes, SHA-256
+`4c3b84a018fb7658f437813fb836dd07cc4db551c167001b30f29fa481993e7b`; provenance in
+[HERMES804.md](HERMES804.md)). The 7.1.12 tables are unchanged. Equivalent 8.0.4
+functions, found by name, callers and body identity rather than by offset:
+
+| Edit | 7.1.12 | 8.0.4 |
+| --- | --- | --- |
+| Google sign-in availability | #12147 | #13250 `isGoogleSignInAvailable` |
+| Play purchase/restore UI gate | #15873 | #25399 (also feeds the new `redeemPromo`, which then uses the `chargebee` provider) |
+| FCM background handler | #1116 `+0x51` | #1189 `+0x51` |
+| FCM foreground listener / cleanup | #54618 / #62969 | #62647 `t0` `+0x3c` (`Jmp`) / #72119 |
+| FCM token effect | #59121 | #67745 `+0x44` (target `+0xfb`) |
+| Subscriptions initialization | #58340 | #66495 `+0x26f` (`JmpLong` to `+0x20e`) |
+| Scanner capability | #6287 / #38184 | #7112 `+0x224` / #44933 `+0x16` |
+| Firebase Analytics | #16345-#16348 | #27097-#27100 |
+
+Hermes v99 renumbers some opcodes compared with v98 (`Jmp` `0xae` → `0xaf`,
+`JmpLong` `0xaf` → `0xb0`, `JStrictEqualLong` `0xd4` → `0xd5`; the constant loads
+and returns used here are unchanged), so the jump replacement bytes differ even
+where the intent is identical. 8.0.4 also adds the
+ML Kit document scanner activity; it is deliberately not part of the policy
+(only its caller `scanDocumentAsync` reaches it, and no app code calls it). The
+new Billing call sites (`startPromoTrial`, `getUnfinishedPurchases`,
+`ownsSubscription`) are not patched, as their 7.1.12 equivalents are not. The
+light-map option is 7.1.12-only; 8.0.4 has its own low-detail map setting.
 
 ## Artifact and evidence
 
@@ -153,17 +182,21 @@ javac --release 17 -d "$google_test_classes" \
   app/src/main/java/com/bydspotifymanager/app/AbrpPatchUtil.java \
   app/src/main/java/com/bydspotifymanager/app/AbrpHermes718.java \
   app/src/main/java/com/bydspotifymanager/app/AbrpHermes7112.java \
+  app/src/main/java/com/bydspotifymanager/app/AbrpHermes804.java \
   app/src/main/java/com/bydspotifymanager/app/BinaryStringPoolUtil.java \
   app/src/main/java/com/bydspotifymanager/app/Spotify89BinaryUtil.java \
   tests/abrp/GoogleHermesTest.java
 java -Xmx512m -cp "$google_test_classes" \
   com.bydspotifymanager.app.GoogleHermesTest /path/to/7112/base.apk \
-  /path/to/718/base.apk /tmp/google-options-both.bundle
+  /path/to/718/base.apk /tmp/google-options-both.bundle \
+  /path/to/804/base.apk /tmp/google-options-both-804.bundle
 ```
 
-Only the first fixture argument is required. Raw extracted bundle paths are
-also accepted. The test checks all sixteen appearance/TTS/Google-option
-combinations against independently prepared complete output hashes, input and
+Only the first fixture argument is required; `-` skips the 7.1.8 or output
+argument, and the optional fourth/fifth arguments add the 8.0.4 original and its
+all-options output. Raw extracted bundle paths are also accepted. The test checks
+all sixteen appearance/TTS/Google-option combinations (for each of 7.1.12 and, when
+supplied, 8.0.4) against independently prepared complete output hashes, input and
 edit-bound preservation, side-effect-free availability returns, the FCM/Redux
 completion and Expo cleanup contracts, wrong-option/repatch/tamper rejection,
 unsupported-version rejection, and optional byte-identical 7.1.8 defaults.

@@ -86,10 +86,10 @@ final class AbrpInstallEngine {
         if (!validation.ok) throw new IllegalArgumentException(validation.detail);
         if ((disableGooglePlayServices || disableGoogleAnalytics)
                 && !AbrpGoogleHermesPatch.supports(validation.profile)) {
-            throw new IllegalArgumentException("Google options require the verified original ABRP 7.1.12 / 6050");
+            throw new IllegalArgumentException("Google options require the verified original ABRP 7.1.12 / 6050 or 8.0.4 / 6166");
         }
         if (lightMap && !AbrpPerformanceHermesPatch.supports(validation.profile)) {
-            throw new IllegalArgumentException("Light map requires the verified original ABRP 7.1.12 / 6050");
+            throw new IllegalArgumentException("Light map requires the verified original ABRP 7.1.12 / 6050 (ABRP 8.0.4 has its own low-detail map setting)");
         }
         if (progress != null) progress.onProgress(validation.detail);
         if (!outputDir.exists() && !outputDir.mkdirs()) {
@@ -334,6 +334,16 @@ final class AbrpInstallEngine {
                     || (enableDebugLogging && debugHook == null)
                     || (!enableDebugLogging && zip.getEntry(debugDexEntry(profile, true)) != null)) {
                 throw new IOException("Patched ABRP base.apk is incomplete or has an unexpected BYD Multi Patcher runtime/debug DEX");
+            }
+            // Stock DEX files are contiguous below the hook slot (7.1.12: 2, 8.0.4: 3); only the hook/debug DEX may be added.
+            int expectedDex = Integer.parseInt(profile.hookDexEntry.replaceAll("\\D", "")) - 1
+                    + (hookNeeded ? 1 : 0) + (enableDebugLogging ? 1 : 0);
+            int dexCount = 0;
+            for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements();) {
+                if (entries.nextElement().getName().matches("classes\\d*\\.dex")) dexCount++;
+            }
+            if (dexCount != expectedDex) {
+                throw new IOException("Patched ABRP base.apk has " + dexCount + " DEX files, expected " + expectedDex);
             }
             byte[] manifestBytes = IoUtil.readAll(zip.getInputStream(manifest));
             AbrpPatchUtil.verifyPatchedManifest(manifestBytes, directBydBattery, nativeBydTts);

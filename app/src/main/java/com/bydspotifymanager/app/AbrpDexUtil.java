@@ -24,6 +24,8 @@ final class AbrpDexUtil {
     private static final int ABRP_718_CLASSES7_LENGTH = 9_019_904;
     // R8 merged all three patched classes into classes2.dex starting in 7.1.12.
     private static final int ABRP_7112_CLASSES2_LENGTH = 9_153_268;
+    // 8.0.4 (6166) keeps the same three classes in classes2.dex; classes.dex/classes3.dex hold none of them.
+    private static final int ABRP_804_CLASSES2_LENGTH = 8_824_140;
     private static final String STOCK_TTS_DESCRIPTOR = "Landroid/speech/tts/TextToSpeech;";
     // Same UTF-8/UTF-16 length as STOCK_TTS_DESCRIPTOR so the DEX string_data item can
     // be changed in place without rebuilding tables or changing instruction indexes.
@@ -32,6 +34,7 @@ final class AbrpDexUtil {
     private static final LocationLayout LOCATION_717 = new LocationLayout(false);
     private static final LocationLayout LOCATION_718 = new LocationLayout(true);
     private static final LocationLayout LOCATION_7112 = new LocationLayout();
+    private static final LocationLayout LOCATION_804 = new LocationLayout("8.0.4");
 
     /** Exact shipped DEX layouts; never search arbitrary bytes for instruction patterns. */
     private static final class LocationLayout {
@@ -40,6 +43,14 @@ final class AbrpDexUtil {
         final int mapboxMethod, mapboxWords, routeMethod, gmsMethod, backgroundMethod;
         final int mapboxRegisters, typeRegister, providerRegister, gmsWords, backgroundWords, backgroundRegisters;
         final int[] mapboxOriginal, routeOriginal, gmsOriginal;
+        // 7.1.x defaults; the 8.0.4 constructor overrides them.  R8 reuses different registers there:
+        // the Mapbox tag is v3 (the `this` slot) and the Google availability flag is v0.
+        int tagRegister = 0, flagRegister = 1;
+        int routeRegisters = 3, routeArgs = 2, gmsRegisters = 3, gmsArgs = 1, mapboxArgs = 6, backgroundArgs = 1;
+        String backgroundPrototype = "()V";
+        // The background if-ne sits at backgroundInsns + this offset; its two original code units are pinned.
+        int backgroundBranchOffset = 36;
+        int[] backgroundBranchOriginal = {0x2133, 0x000d};
 
         LocationLayout(boolean release718) {
             length = release718 ? 10_570_612 : 10_516_744;
@@ -107,7 +118,47 @@ final class AbrpDexUtil {
                     0x1012, 0x000f, 0x0012, 0x000f};
         }
 
-        int backgroundBranch() { return backgroundInsns + 36; }
+        /** Exact 8.0.4 (6166): same three classes, all in the 8,824,140-byte classes2.dex. */
+        LocationLayout(String version) {
+            if (!"8.0.4".equals(version)) throw new IllegalArgumentException("Unknown ABRP location layout");
+            length = ABRP_804_CLASSES2_LENGTH;
+            mapboxInsns = 0x0031bd7c;
+            androidField = 0x16e7;
+            gpsString = 0xab2e;
+            locationTag = 0x57c0;
+            routeInsns = 0x003795f4;
+            platformField = 0x28ed;
+            gmsInsns = 0x0038bd8c;
+            backgroundInsns = 0x0039af08;
+            mapboxMethod = 0x357d;
+            mapboxWords = 123;
+            routeMethod = 0x52f1;
+            gmsMethod = 0x59ee;
+            backgroundMethod = 0x5d1d;
+            mapboxRegisters = 9;
+            typeRegister = 5;
+            providerRegister = 7;
+            gmsWords = 16;
+            backgroundWords = 221;
+            backgroundRegisters = 15;
+            tagRegister = 3;
+            flagRegister = 0;
+            gmsRegisters = 2;
+            backgroundArgs = 2;
+            backgroundPrototype = "(Ljava/lang/Long;)V";
+            backgroundBranchOffset = 188;
+            backgroundBranchOriginal = new int[]{0x3033, 0x000e}; // if-ne v0,v3,+0xe
+            mapboxOriginal = new int[]{0x001a | (tagRegister << 8), locationTag, 0x0062, 0x1701,
+                    0x106e, 0x347f, 0x0000, 0x000a, 0x0928};
+            routeOriginal = new int[]{0x0062, 0x2ab0, 0x0133, 0x0005, 0x0162,
+                    platformField, 0x0111, 0x0238, 0x0005, 0x0162,
+                    platformField - 1, 0x0111, 0x0162, platformField, 0x0111};
+            gmsOriginal = new int[]{0x0071, 0x1689, 0x0000, 0x000c, 0x1154, 0x2b5d,
+                    0x206e, 0x168a, 0x0010, 0x010a, 0x0139, 0x0004,
+                    0x1112, 0x010f, 0x0112, 0x010f};
+        }
+
+        int backgroundBranch() { return backgroundInsns + backgroundBranchOffset; }
     }
 
     private AbrpDexUtil() {}
@@ -194,7 +245,7 @@ final class AbrpDexUtil {
         // Keep the tag, but replace the Google probe with:
         // sget-object v5, DeviceLocationProviderType.ANDROID
         // const-string v7, "gps"
-        // const/4 v1, 0
+        // const/4 <flag>, 0   (v1 on 7.1.x, v0 on 8.0.4)
         // nop
         // goto ...
         requireWords(out, layout.mapboxInsns, layout.mapboxOriginal);
@@ -202,7 +253,7 @@ final class AbrpDexUtil {
         putWord(out, layout.mapboxInsns + 6, layout.androidField);
         putWord(out, layout.mapboxInsns + 8, 0x001a | (layout.providerRegister << 8));
         putWord(out, layout.mapboxInsns + 10, layout.gpsString);
-        putWord(out, layout.mapboxInsns + 12, 0x0112); // const/4 v1, #0
+        putWord(out, layout.mapboxInsns + 12, 0x0012 | (layout.flagRegister << 8)); // const/4 flag, #0
         putWord(out, layout.mapboxInsns + 14, 0x0000); // nop
         // +16 remains original goto +9 (0x0928)
 
@@ -230,7 +281,7 @@ final class AbrpDexUtil {
         // NOP the two-code-unit if-ne so PLATFORM is used even if ABRP persisted or
         // requests AUTO/PLAYSERVICES. This also prevents its background location path
         // from creating FusedLocationProviderClient / Google PendingIntent updates.
-        requireWords(out, layout.backgroundBranch(), 0x2133, 0x000d);
+        requireWords(out, layout.backgroundBranch(), layout.backgroundBranchOriginal);
         putWord(out, layout.backgroundBranch(), 0x0000);
         putWord(out, layout.backgroundBranch() + 2, 0x0000);
 
@@ -336,10 +387,10 @@ final class AbrpDexUtil {
         requireLocationMethods(dex, layout);
 
         requireWords(dex, layout.mapboxInsns,
-                0x001a, layout.locationTag,
+                0x001a | (layout.tagRegister << 8), layout.locationTag,
                 0x0062 | (layout.typeRegister << 8), layout.androidField,
                 0x001a | (layout.providerRegister << 8), layout.gpsString,
-                0x0112, 0x0000, 0x0928);
+                0x0012 | (layout.flagRegister << 8), 0x0000, 0x0928);
 
         requireWords(dex, layout.routeInsns,
                 0x0062, layout.platformField, 0x0011,
@@ -393,16 +444,16 @@ final class AbrpDexUtil {
     private static void requireMainDex(byte[] dex) {
         requireDex(dex);
         if (dex.length != ABRP_717_CLASSES3_LENGTH && dex.length != ABRP_718_CLASSES3_LENGTH
-                && dex.length != ABRP_7112_CLASSES2_LENGTH) {
-            throw new IllegalArgumentException("Unsupported ABRP application DEX; expected 7.1.7, 7.1.8 or 7.1.12");
+                && dex.length != ABRP_7112_CLASSES2_LENGTH && dex.length != ABRP_804_CLASSES2_LENGTH) {
+            throw new IllegalArgumentException("Unsupported ABRP application DEX; expected 7.1.7, 7.1.8, 7.1.12 or 8.0.4");
         }
     }
 
     private static void requireTtsDex(byte[] dex) {
         requireDex(dex);
         if (dex.length != ABRP_717_CLASSES7_LENGTH && dex.length != ABRP_718_CLASSES7_LENGTH
-                && dex.length != ABRP_7112_CLASSES2_LENGTH) {
-            throw new IllegalArgumentException("Unsupported ABRP TTS DEX; expected 7.1.7, 7.1.8 or 7.1.12");
+                && dex.length != ABRP_7112_CLASSES2_LENGTH && dex.length != ABRP_804_CLASSES2_LENGTH) {
+            throw new IllegalArgumentException("Unsupported ABRP TTS DEX; expected 7.1.7, 7.1.8, 7.1.12 or 8.0.4");
         }
     }
 
@@ -411,7 +462,8 @@ final class AbrpDexUtil {
         if (dex.length == LOCATION_717.length) return LOCATION_717;
         if (dex.length == LOCATION_718.length) return LOCATION_718;
         if (dex.length == LOCATION_7112.length) return LOCATION_7112;
-        throw new IllegalArgumentException("Unsupported ABRP location DEX; expected 7.1.7, 7.1.8 or 7.1.12");
+        if (dex.length == LOCATION_804.length) return LOCATION_804;
+        throw new IllegalArgumentException("Unsupported ABRP location DEX; expected 7.1.7, 7.1.8, 7.1.12 or 8.0.4");
     }
 
     private static void requireDex(byte[] dex) {
@@ -429,19 +481,19 @@ final class AbrpDexUtil {
                 "(Landroid/content/Context;Lcom/mapbox/common/location/DeviceLocationProviderType;"
                         + "Lcom/mapbox/common/location/LocationProviderRequest;Ljava/lang/String;Landroid/os/Looper;)"
                         + "Lcom/mapbox/bindgen/Expected;",
-                layout.mapboxInsns, layout.mapboxWords, layout.mapboxRegisters, 6);
+                layout.mapboxInsns, layout.mapboxWords, layout.mapboxRegisters, layout.mapboxArgs);
         requireMethodAnchor(dex, layout.routeMethod,
                 "Lcom/margelo/nitro/nitrogeolocation/AndroidProviderRouteKt;", "selectAndroidProviderRoute",
                 "(Lcom/margelo/nitro/nitrogeolocation/LocationProvider;Z)"
                         + "Lcom/margelo/nitro/nitrogeolocation/AndroidProviderRoute;",
-                layout.routeInsns, 15, 3, 2);
+                layout.routeInsns, 15, layout.routeRegisters, layout.routeArgs);
         requireMethodAnchor(dex, layout.gmsMethod,
                 "Lcom/margelo/nitro/nitrogeolocation/NitroGeolocation;", "isGooglePlayServicesAvailable",
-                "()Z", layout.gmsInsns, layout.gmsWords, 3, 1);
+                "()Z", layout.gmsInsns, layout.gmsWords, layout.gmsRegisters, layout.gmsArgs);
         requireMethodAnchor(dex, layout.backgroundMethod,
                 "Lcom/margelo/nitro/nitrogeolocation/background/NitroBackgroundLocationController;",
-                "startNativeLocationUpdates", "()V", layout.backgroundInsns,
-                layout.backgroundWords, layout.backgroundRegisters, 1);
+                "startNativeLocationUpdates", layout.backgroundPrototype, layout.backgroundInsns,
+                layout.backgroundWords, layout.backgroundRegisters, layout.backgroundArgs);
         requireFieldAnchor(dex, layout.androidField,
                 "Lcom/mapbox/common/location/DeviceLocationProviderType;", "ANDROID");
         requireFieldAnchor(dex, layout.platformField,

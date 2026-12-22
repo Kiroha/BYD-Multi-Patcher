@@ -73,6 +73,7 @@ android {
             assets.srcDir("$buildDir/generated/wazeDebugLoggerAssets")
             assets.srcDir("$buildDir/generated/abrpDebugLoggerAssets")
             assets.srcDir("$buildDir/generated/abrpDirectHook7112Assets")
+            assets.srcDir("$buildDir/generated/abrpDirectHook804Assets")
         }
     }
 }
@@ -604,7 +605,106 @@ tasks.register('dexAbrpDirectHook7112', Exec) {
 }
 
 
-tasks.named('preBuild').configure { dependsOn 'dexLhsHook', 'dexAutoResume', 'dexClusterBridge', 'dexAbrpDirectHook', 'dexAbrpDirectHook7112', 'dexWazeDebugLogger', 'dexAbrpDebugLogger' }
+// The R8-optimized 8.0.4 network ABI differs from the original OkHttp ABI.
+// Compile a separate helper; older profiles keep their existing hook bytecode.
+def abrpDirectHook804SrcDir = file("$projectDir/abrpdirecthook804src")
+def abrpDirectHook804StubSrcDir = file("$projectDir/abrpdirecthook804stubs")
+def abrpDirectHook804StubClassesDir = layout.buildDirectory.dir('abrpDirectHook804Stub/classes')
+def abrpDirectHook804StubJarFile = layout.buildDirectory.file('abrpDirectHook804Stub/abrp_direct_stub_804.jar')
+def abrpDirectHook804ClassesDir = layout.buildDirectory.dir('abrpDirectHook804/classes')
+def abrpDirectHook804JarFile = layout.buildDirectory.file('abrpDirectHook804/abrp_direct_hook_804.jar')
+def abrpDirectHook804AssetsDir = layout.buildDirectory.dir('generated/abrpDirectHook804Assets/abrp_direct_hook_804')
+
+tasks.register('compileAbrpDirectHook804Stub', JavaCompile) {
+    source = files(fileTree(abrpDirectHook804StubSrcDir) { include '**/*.java' },
+            file("$projectDir/abrpdirecthookstubs/com/iternio/abrpapp/MainApplication.java"))
+    classpath = files(new File(android.sdkDirectory, 'platforms/android-35/android.jar'))
+    destinationDirectory.set(abrpDirectHook804StubClassesDir)
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('jarAbrpDirectHook804Stub', Jar) {
+    dependsOn 'compileAbrpDirectHook804Stub'
+    archiveFileName.set('abrp_direct_stub_804.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('abrpDirectHook804Stub'))
+    from(abrpDirectHook804StubClassesDir)
+}
+
+tasks.register('compileAbrpDirectHook804', JavaCompile) {
+    dependsOn 'jarAbrpDirectHook804Stub'
+    source = files(fileTree(abrpDirectHook804SrcDir) { include '**/*.java' },
+            fileTree("$projectDir/abrpdirecthooksrc") {
+                include '**/*.java'
+                exclude '**/AiviDirectTelemetry.java'
+            },
+            fileTree("$projectDir/abrpsharedsrc") { include '**/*.java' })
+    classpath = files(
+            new File(android.sdkDirectory, 'platforms/android-35/android.jar'),
+            abrpDirectHook804StubJarFile
+    )
+    destinationDirectory.set(abrpDirectHook804ClassesDir)
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('jarAbrpDirectHook804', Jar) {
+    dependsOn 'compileAbrpDirectHook804'
+    archiveFileName.set('abrp_direct_hook_804.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('abrpDirectHook804'))
+    from(abrpDirectHook804ClassesDir)
+}
+
+tasks.register('dexAbrpDirectHook804', Exec) {
+    dependsOn 'jarAbrpDirectHook804', 'jarAbrpDirectHook804Stub'
+    inputs.file(abrpDirectHook804JarFile)
+    outputs.file(layout.buildDirectory.file('generated/abrpDirectHook804Assets/abrp_direct_hook_804/classes.dex'))
+    doFirst {
+        File sdk = android.sdkDirectory
+        boolean isWindows = System.getProperty('os.name').toLowerCase().contains('win')
+        String d8Name = isWindows ? 'd8.bat' : 'd8'
+        File buildToolsRoot = new File(sdk, 'build-tools')
+        File[] candidates = buildToolsRoot.listFiles({ File f -> new File(f, d8Name).isFile() } as FileFilter)
+        if (candidates == null || candidates.length == 0) {
+            throw new GradleException("Android SDK build-tools with ${d8Name} were not found under ${buildToolsRoot}")
+        }
+        Arrays.sort(candidates, { File a, File b -> a.name <=> b.name } as Comparator<File>)
+        File d8 = new File(candidates[candidates.length - 1], d8Name)
+        File outDir = abrpDirectHook804AssetsDir.get().asFile
+        if (outDir.exists() && !outDir.deleteDir()) {
+            throw new GradleException("Could not clean ABRP direct telemetry hook output directory: ${outDir}")
+        }
+        outDir.mkdirs()
+        File androidJar = new File(sdk, 'platforms/android-35/android.jar')
+        File stubJar = abrpDirectHook804StubJarFile.get().asFile
+        if (!androidJar.isFile() || !stubJar.isFile()) {
+            throw new GradleException('Android 35 platform and ABRP compile stubs are required to build the direct telemetry hook')
+        }
+        if (isWindows) {
+            commandLine 'cmd', '/c', d8.absolutePath,
+                    '--release', '--min-api', '28',
+                    '--lib', androidJar.absolutePath,
+                    '--lib', stubJar.absolutePath,
+                    '--output', outDir.absolutePath, abrpDirectHook804JarFile.get().asFile.absolutePath
+        } else {
+            commandLine d8.absolutePath,
+                    '--release', '--min-api', '28',
+                    '--lib', androidJar.absolutePath,
+                    '--lib', stubJar.absolutePath,
+                    '--output', outDir.absolutePath, abrpDirectHook804JarFile.get().asFile.absolutePath
+        }
+    }
+    doLast {
+        File dex = new File(abrpDirectHook804AssetsDir.get().asFile, 'classes.dex')
+        if (!dex.isFile() || dex.length() < 256) {
+            throw new GradleException('ABRP direct telemetry hook DEX was not generated')
+        }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn 'dexLhsHook', 'dexAutoResume', 'dexClusterBridge', 'dexAbrpDirectHook', 'dexAbrpDirectHook7112', 'dexAbrpDirectHook804', 'dexWazeDebugLogger', 'dexAbrpDebugLogger' }
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.1'

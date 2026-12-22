@@ -9,6 +9,9 @@
   Thanks to **lexwah** for contributing.
 - Added an optional **Debug Mode** for Waze 5.24, Waze 5.9 and ABRP. It is disabled by default. If an app is not working correctly, enable Debug Mode before patching and install the debug version. The app will collect diagnostic information for approximately 5 minutes and save the log to:
   **Downloads/BYD-Multi-Patcher/** The log can then be shared with me to help investigate the problem. Debug logging is designed to exclude location and other personal data.
+- Added **ABRP 8.0.4 (6166)** support alongside 7.1.7 / 7.1.8 / 7.1.12: BYD display and location fixes, direct BYD battery data, native Cerence TTS, default Automatic (Day/Night) appearance and the optional Google Play Services / Firebase Analytics switches. Download the **arm64-v8a, 480-640dpi, Android 10+** APKMirror variant (ABRP 8.0.4 requires Android 10).
+  - The **light standard map** option stays ABRP 7.1.12-only: ABRP 8.0.4 no longer embeds the map styles and has its own low-detail map setting.
+  - Checked against the original APKM only. On-car checks are still pending, notably installing the native-TTS build, which keeps targetSdk 28 although ABRP 8.0.4 has minSdk 29.
 
 
 # BYD Multi Patcher 2.0

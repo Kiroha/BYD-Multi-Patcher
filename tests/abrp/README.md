@@ -35,3 +35,15 @@ python3 tests/abrp/check_hook_7112_abi.py \
 ```
 
 This independent standard-library DEX reader checks the exact original fixture SHA-256, resolves all compiled network class/method/field references against stock definitions, checks public access and static/instance kinds, checks interface/concrete kinds and the sole stock chain implementation, and rejects leaked compile-only classes. The original 7.1.7/7.1.8 hook fails this check against 7.1.12, confirming that an unmapped hook is rejected. The real-original integration harness also compares injected hook bytes with the selected profile's packaged asset and checks that the output DEX set has no missing or unexpected slots. These are static and packaging checks; live SSE traffic, battery readings and audio still require the vehicle.
+
+## 8.0.4 telemetry runtime ABI
+
+8.0.4 (6166) again renames the R8 network classes (now top-level, unnamed-package) and keeps the hook in `classes4.dex`. `app/abrpdirecthook804src` / `app/abrpdirecthook804stubs` hold its source and compile-only stubs (never injected). Validate the compiled hook after `:app:dexAbrpDirectHook804`:
+
+```sh
+python3 tests/abrp/check_hook_804_abi.py \
+  /path/to/original-8.0.4/base.apk \
+  app/build/generated/abrpDirectHook804Assets/abrp_direct_hook_804/classes.dex
+```
+
+Same static checks as the 7.1.12 checker (exact fixture SHA-256, every referenced member resolves to a public stock member, sole chain implementation, no leaked stubs). The OkHttp factory is installed through reflection/Proxy, so this is static only: live SSE on 8.0.4 still needs an on-car/emulator smoke test, and R8 must stay off the hook DEX.

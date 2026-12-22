@@ -1,6 +1,10 @@
 # ABRP Hermes profile evidence and regression checks
 
-The supported profiles are exact binary versions. A future ABRP release must be
+The supported profiles are exact binary versions (7.1.7, 7.1.8, 7.1.12 and 8.0.4;
+the 7.1.12 and 8.0.4 profiles are documented in [HERMES7112.md](HERMES7112.md) and
+[HERMES804.md](HERMES804.md)). Hermes dispatch in `AbrpPatchUtil` is by exact
+bundle length; the lengths 19,124,588 (7.1.12), 21,850,384 (7.1.7/7.1.8) and
+22,846,760 (8.0.4) are distinct. A future ABRP release must be
 analysed separately; finding the same integers or strings does not establish that
 the surrounding function still performs the same operation.
 
@@ -80,6 +84,7 @@ javac -d "$out" \
   app/src/main/java/com/bydspotifymanager/app/AbrpPatchUtil.java \
   app/src/main/java/com/bydspotifymanager/app/AbrpHermes718.java \
   app/src/main/java/com/bydspotifymanager/app/AbrpHermes7112.java \
+  app/src/main/java/com/bydspotifymanager/app/AbrpHermes804.java \
   app/src/main/java/com/bydspotifymanager/app/BinaryStringPoolUtil.java \
   app/src/main/java/com/bydspotifymanager/app/Spotify89BinaryUtil.java \
   tests/abrp/HermesProfileTest.java

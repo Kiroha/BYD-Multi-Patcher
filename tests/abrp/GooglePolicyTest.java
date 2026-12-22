@@ -9,17 +9,66 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** Real original 7.1.12 fixture checks; plain Java so no Android emulator is required. */
+/** Real original 7.1.12 or 8.0.4 fixture checks; plain Java so no Android emulator is required. */
 public final class GooglePolicyTest {
     private static int checks;
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) throw new IllegalArgumentException("original-base.apk output-directory");
+        // --native-only skips the manifest policy so the DEX guards can be checked on a profile whose manifest policy is tested elsewhere.
+        boolean nativeOnly = args.length == 3 && "--native-only".equals(args[2]);
+        if (args.length != 2 && !nativeOnly) throw new IllegalArgumentException("original-base.apk output-directory [--native-only]");
         Path base = Path.of(args[0]), output = Path.of(args[1]);
         Files.createDirectories(output);
         byte[] sourceHash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(base));
         try (ZipFile zip = new ZipFile(base.toFile())) {
+            if (!nativeOnly) manifestPolicy(zip, output);
+            for (String entry : new String[]{"classes.dex", "classes2.dex"}) {
+                byte[] source = read(zip, entry);
+                check(AbrpGoogleNativePolicy.patchDex(entry, source, false) == source, "native policy disabled is exact identity");
+                byte[] patched = AbrpGoogleNativePolicy.patchDex(entry, source, true);
+                AbrpGoogleNativePolicy.verifyDex(entry, patched, true);
+                check(Arrays.equals(source, read(zip, entry)), "source DEX remains intact");
+                // Pinned edit windows (billing words 5..12 / 3..10, sign-in words 0..1, FCM whole body) per profile.
+                boolean v804 = zip.getEntry("classes3.dex") != null && read(zip, "classes2.dex").length == 8_824_140;
+                int[][] windows = v804
+                        ? (entry.equals("classes.dex") ? new int[][]{{5811376 + 16 + 6, 5811376 + 16 + 22}}
+                        : new int[][]{{3904828 + 16, 3904828 + 16 + 4}, {4465912 + 16, 4465912 + 16 + 128}})
+                        : (entry.equals("classes.dex") ? new int[][]{{4123966, 4123982}}
+                        : new int[][]{{3551724, 3551728}, {4544984, 4545112}});
+                int diff = 0;
+                for (int p = 0; p < source.length; p++) if (source[p] != patched[p]) {
+                    boolean inside = p >= 8 && p < 32;
+                    for (int[] w : windows) inside |= p >= w[0] && p < w[1];
+                    check(inside, "native byte edit stays in pinned method/checksum bounds");
+                    diff++;
+                }
+                check(diff > 24, "native code actually changed");
+                // Wrong entry for this DEX (e.g. classes2 bytes presented as classes.dex) must fail closed.
+                byte[] other = read(zip, entry.equals("classes.dex") ? "classes2.dex" : "classes.dex");
+                rejects(() -> AbrpGoogleNativePolicy.patchDex(entry, other, true), "wrong-layout DEX for entry rejected");
+                rejects(() -> AbrpGoogleNativePolicy.verifyDex(entry, other, true), "wrong-layout DEX verification rejected");
+                rejects(() -> AbrpGoogleNativePolicy.verifyDex(entry, source, true), "stock DEX fails native verification");
+                rejects(() -> AbrpGoogleNativePolicy.patchDex(entry, patched, true), "native repatch rejected");
+                byte[] corrupted = patched.clone();
+                int code = v804 ? (entry.equals("classes.dex") ? 5811376 : 3904828) : entry.equals("classes.dex") ? 4123940 : 3551708;
+                corrupted[code + 16] ^= 1;
+                rejects(() -> AbrpGoogleNativePolicy.verifyDex(entry, corrupted, true), "native tamper rejected");
+                byte[] truncated = Arrays.copyOf(source, source.length - 4);
+                rejects(() -> AbrpGoogleNativePolicy.patchDex(entry, truncated, true), "unknown native profile rejected");
+                Files.write(output.resolve(entry), patched);
+            }
+            if (zip.getEntry("classes3.dex") != null) {
+                // 8.0.4 has a third stock DEX that carries no guard: it must pass through untouched.
+                byte[] third = read(zip, "classes3.dex");
+                check(AbrpGoogleNativePolicy.patchDex("classes3.dex", third, true) == third, "unguarded DEX entry is left untouched");
+            }
+        }
+        check(Arrays.equals(sourceHash, MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(base))), "original APK unchanged");
+        System.out.println("GOOGLE_POLICY_PASS checks=" + checks);
+    }
+
+    private static void manifestPolicy(ZipFile zip, Path output) throws Exception {
             byte[] manifest = read(zip, "AndroidManifest.xml");
             Map<String, Map<String, String>> before = applicationEntries(manifest);
             for (int mask = 0; mask < 4; mask++) {
@@ -47,7 +96,8 @@ public final class GooglePolicyTest {
                         check(entry.getValue().equals(after.get(name)), "unrelated declaration preserved " + name);
                 }
                 check(flag(after, "firebase_analytics_collection_deactivated") == analytics, "permanent Analytics opt-out");
-                check(flag(after, "google_analytics_adid_collection_enabled") == !(gms || analytics), "ad ID independent policy");
+                // 8.0.4 ships the ad ID flag already off; the policy may only turn it off, never on.
+                check(flag(after, "google_analytics_adid_collection_enabled") == (flag(before, "google_analytics_adid_collection_enabled") && !(gms || analytics)), "ad ID independent policy");
                 check(flag(after, "firebase_messaging_auto_init_enabled") == !gms, "FCM startup policy");
                 check(countStringNamedElements(changed, "com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingRegistrar")
                         == (gms ? 0 : 1), "FCM registrar policy");
@@ -72,32 +122,6 @@ public final class GooglePolicyTest {
             int resources = 8 + Spotify89BinaryUtil.parsePool(manifest, 8).size;
             Spotify89BinaryUtil.put32(resourceTamper, resources + 8 + stringIndex * 4, 0x0101000f);
             rejects(() -> AbrpGooglePolicyUtil.patchManifest(resourceTamper, true, false), "wrong enabled resource ID rejected");
-            for (String entry : new String[]{"classes.dex", "classes2.dex"}) {
-                byte[] source = read(zip, entry);
-                check(AbrpGoogleNativePolicy.patchDex(entry, source, false) == source, "native policy disabled is exact identity");
-                byte[] patched = AbrpGoogleNativePolicy.patchDex(entry, source, true);
-                AbrpGoogleNativePolicy.verifyDex(entry, patched, true);
-                check(Arrays.equals(source, read(zip, entry)), "source DEX remains intact");
-                int diff = 0;
-                for (int p = 0; p < source.length; p++) if (source[p] != patched[p]) {
-                    check(p >= 8 && p < 32 || entry.equals("classes.dex") && p >= 4123966 && p < 4123982
-                                    || entry.equals("classes2.dex") && (p >= 3551724 && p < 3551728
-                                    || p >= 4544984 && p < 4545112), "native byte edit stays in pinned method/checksum bounds");
-                    diff++;
-                }
-                check(diff > 24, "native code actually changed");
-                rejects(() -> AbrpGoogleNativePolicy.patchDex(entry, patched, true), "native repatch rejected");
-                byte[] corrupted = patched.clone();
-                int code = entry.equals("classes.dex") ? 4123940 : 3551708;
-                corrupted[code + 16] ^= 1;
-                rejects(() -> AbrpGoogleNativePolicy.verifyDex(entry, corrupted, true), "native tamper rejected");
-                byte[] truncated = Arrays.copyOf(source, source.length - 4);
-                rejects(() -> AbrpGoogleNativePolicy.patchDex(entry, truncated, true), "unknown native profile rejected");
-                Files.write(output.resolve(entry), patched);
-            }
-        }
-        check(Arrays.equals(sourceHash, MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(base))), "original APK unchanged");
-        System.out.println("GOOGLE_POLICY_PASS checks=" + checks);
     }
 
     private static byte[] read(ZipFile zip, String name) throws Exception { ZipEntry entry = zip.getEntry(name); return zip.getInputStream(entry).readAllBytes(); }

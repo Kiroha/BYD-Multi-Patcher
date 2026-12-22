@@ -28,7 +28,7 @@ Thanks to **lexwah** for contributing.
 - **Spotify 9.1.82.2161**
 - **Spotify 8.9.76.538**
 - **Waze 5.25.5.0 / 5.24.0.1**
-- **ABRP 7.1.7 / 7.1.8 / 7.1.12**
+- **ABRP 7.1.7 / 7.1.8 / 7.1.12 / 8.0.4**
 
 ![app](docs/images/app.png)
 
@@ -87,7 +87,7 @@ Main changes include:
 
 ## ABRP
 
-ABRP 7.1.7 / 7.1.8 / 7.1.12 gets direct integration with the BYD head unit. Source detection is exact: 7.1.7 (5980) and 7.1.8 (6013) use the 36-APK universal bundles; 7.1.12 (6050) uses the 34-APK ARM bundle (arm64-v8a + armeabi-v7a). All three contain 7 densities and 24 languages. Other variants are rejected.
+ABRP 7.1.7 / 7.1.8 / 7.1.12 / 8.0.4 gets direct integration with the BYD head unit. Source detection is exact: 7.1.7 (5980) and 7.1.8 (6013) use the 36-APK universal bundles; 7.1.12 (6050) uses the 34-APK ARM bundle (arm64-v8a + armeabi-v7a). All three contain 7 densities and 24 languages. 8.0.4 (6166) uses the 28-APK arm64-v8a bundle with the 480-640dpi (xxhdpi/xxxhdpi) densities and 24 languages; it requires **Android 10+** (minSdk 29) and ships no 32-bit ARM or x86 split. Other variants are rejected.
 
 Main changes include:
 
@@ -95,8 +95,8 @@ Main changes include:
 - Resizes the navigation instruction panel. Adjusts buttons so they are not blocked by BYD top and bottom panels
 - Reads the BYD traction-battery SOC directly from the car — no separate link app or OBD adapter required.
 - Uses the native BYD/Telenav **Cerence** TTS engine for navigation instructions.
-- **ABRP 7.1.12 only:** optional **light standard map** disables decorative 3D buildings in the embedded ABRP day/night styles. Camera perspective, roads, labels, chargers, GPS and battery updates remain intact. Satellite and remote custom Mapbox styles are outside its scope. Off by default; repatch and reinstall to apply. Vehicle performance gains must be measured. See [scope and validation](docs/ABRP_LIGHT_MAP.md).
-- **ABRP 7.1.12 only:** two independent, opt-in switches disable Google Play Services integrations (Firebase push, native Google sign-in, Google Play purchases, Google code scanner) and Firebase Analytics. Both default to off. The ordinary ABRP account, navigation and BYD features remain available; Google SDKs remain embedded and this does not block every Google network connection. Repatch and reinstall to change the options. Older supported bundles keep their existing behavior and cannot enable these options.
+- **ABRP 7.1.12 only:** optional **light standard map** disables decorative 3D buildings in the embedded ABRP day/night styles. Camera perspective, roads, labels, chargers, GPS and battery updates remain intact. Satellite and remote custom Mapbox styles are outside its scope. Off by default; repatch and reinstall to apply. Vehicle performance gains must be measured. See [scope and validation](docs/ABRP_LIGHT_MAP.md). ABRP 8.0.4 no longer embeds those map styles and has its own low-detail map setting, so the option is not offered there.
+- **ABRP 7.1.12 and 8.0.4:** two independent, opt-in switches disable Google Play Services integrations (Firebase push, native Google sign-in, Google Play purchases, Google code scanner) and Firebase Analytics. Both default to off. The ordinary ABRP account, navigation and BYD features remain available; Google SDKs remain embedded and this does not block every Google network connection. Repatch and reinstall to change the options. 7.1.7 / 7.1.8 keep their existing behavior and cannot enable these options.
 - Choose the **Cerence voice language** in the ABRP patch menu: French (France, default), English (US/UK), German (Germany), Spanish (Spain), Italian (Italy), or Portuguese (Portugal/Brazil). The choice is saved and embedded when patching ABRP; change it by patching and reinstalling ABRP again. The car must contain an installed voice explicitly matching the selected language **and region** (including ISO equivalents and verified Cerence names/codes); missing voices produce an error without switching languages. Availability depends on the car firmware. Set ABRP navigation language to match as well: TTS does not translate guidance text.
 - Retains the internal voice ID `en` for compatibility with existing ABRP settings and the fixed-size fresh-install patch; the advertised voice locale and actual synthesis follow the language selected in the patch menu. If the voice is missing or its language metadata is unrecognized, TTS initialization fails and logs the installed voice IDs/languages in its initialization error (`BYD-ABRP-TTS`). Voice availability and audio output must be verified on the target car.
 - Cerence uses vendor language names as well as locale tags. The BYD `13.1.33.2602030.1` firmware includes French **Audrey** (`French` / `FRF` / `fr-FR`) in its navigation resources. The patch recognizes these metadata forms; it uses the installed voice data and does not bundle firmware voice files.
@@ -166,6 +166,9 @@ To build the Windows package, install JDK 17+, Android SDK platform 35/build too
 
    - **ABRP 7.1.7 / 7.1.8 / 7.1.12**
      https://www.apkmirror.com/apk/rivian-llc/a-better-routeplanner-abrp/a-better-routeplanner-abrp-7-1-12-release/a-better-routeplanner-abrp-7-1-12-android-apk-download/
+
+   - **ABRP 8.0.4 (6166)** - choose the **arm64-v8a, 480-640dpi, Android 10+** variant
+     https://www.apkmirror.com/apk/rivian-llc/a-better-routeplanner-abrp/a-better-routeplanner-abrp-8-0-4-release/a-better-routeplanner-abrp-8-0-4-android-apk-download/
 
 6. Download the required APKM.
 

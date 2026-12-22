@@ -64,7 +64,7 @@ public final class CoreIntegrationTest {
         check(Arrays.equals(new String[]{"arm64-v8a"}, environment.targetAbis()), "BYD target must not follow the PC CPU");
         check(Locale.FRANCE.equals(environment.targetLocale()), "French France target");
         check(environment.targetDensityDpi() == 320, "Explicit target DPI");
-        for (String asset : new String[]{"abrp_direct_hook/classes.dex", "abrp_direct_hook_7112/classes.dex", "auto_resume/classes.dex", "lhs_hook/classes.dex", "spotify89/ltr_frame.dex"}) {
+        for (String asset : new String[]{"abrp_direct_hook/classes.dex", "abrp_direct_hook_7112/classes.dex", "abrp_direct_hook_804/classes.dex", "auto_resume/classes.dex", "lhs_hook/classes.dex", "spotify89/ltr_frame.dex"}) {
             try (InputStream input = environment.openAsset(asset)) {
                 byte[] header = new byte[8];
                 check(input.read(header) == 8 && header[0] == 'd' && header[1] == 'e' && header[2] == 'x', "Packaged DEX " + asset);
@@ -291,7 +291,7 @@ public final class CoreIntegrationTest {
                 : profile == DesktopPatchService.Profile.SPOTIFY_89 ? ApkPatchEngine89.class : WazePatchEngine.class;
         List<String> names;
         if (profile == DesktopPatchService.Profile.ABRP) {
-            names = new ArrayList<>(AbrpVersionProfile.VERSION_7112.apkNames);
+            names = new ArrayList<>(AbrpVersionProfile.VERSION_804.apkNames);
         } else {
             Field requiredField = validator.getDeclaredField(
                     profile == DesktopPatchService.Profile.WAZE ? "WAZE24_REQUIRED_SPLITS" : "REQUIRED_SPLITS");

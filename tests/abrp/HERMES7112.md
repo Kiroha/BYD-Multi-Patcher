@@ -108,6 +108,7 @@ javac -d "$out" \
   app/src/main/java/com/bydspotifymanager/app/AbrpPatchUtil.java \
   app/src/main/java/com/bydspotifymanager/app/AbrpHermes718.java \
   app/src/main/java/com/bydspotifymanager/app/AbrpHermes7112.java \
+  app/src/main/java/com/bydspotifymanager/app/AbrpHermes804.java \
   app/src/main/java/com/bydspotifymanager/app/BinaryStringPoolUtil.java \
   app/src/main/java/com/bydspotifymanager/app/Spotify89BinaryUtil.java \
   tests/abrp/HermesProfileTest.java \

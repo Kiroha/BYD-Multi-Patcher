@@ -76,6 +76,9 @@ final class AbrpPatchUtil {
         if (input != null && input.length == AbrpHermes7112.LENGTH) {
             return AbrpHermes7112.patch(input, autoDayNightDefault, nativeBydTts);
         }
+        if (input != null && input.length == AbrpHermes804.LENGTH) {
+            return AbrpHermes804.patch(input, autoDayNightDefault, nativeBydTts);
+        }
         if (input != null && input.length == AbrpHermes718.LENGTH) {
             return AbrpHermes718.patch(input, autoDayNightDefault, nativeBydTts);
         }
@@ -633,6 +636,10 @@ final class AbrpPatchUtil {
     static void verifyPatchedHermes(byte[] bundle, boolean autoDayNightDefault, boolean nativeBydTts) throws Exception {
         if (bundle != null && bundle.length == AbrpHermes7112.LENGTH) {
             AbrpHermes7112.verify(bundle, autoDayNightDefault, nativeBydTts);
+            return;
+        }
+        if (bundle != null && bundle.length == AbrpHermes804.LENGTH) {
+            AbrpHermes804.verify(bundle, autoDayNightDefault, nativeBydTts);
             return;
         }
         if (bundle != null && bundle.length == AbrpHermes718.LENGTH) {

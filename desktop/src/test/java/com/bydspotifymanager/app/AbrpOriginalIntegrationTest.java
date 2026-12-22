@@ -37,13 +37,20 @@ public final class AbrpOriginalIntegrationTest {
         rejectSyntheticMetadata(output, "7.1.8", 5980, AbrpVersionProfile.VERSION_718, false, "Expected original ABRP");
         rejectSyntheticMetadata(output, "7.1.9", 6013, AbrpVersionProfile.VERSION_718, false, "Expected original ABRP");
         for (AbrpVersionProfile profile : new AbrpVersionProfile[]{AbrpVersionProfile.VERSION_717,
-                AbrpVersionProfile.VERSION_718, AbrpVersionProfile.VERSION_7112}) {
+                AbrpVersionProfile.VERSION_718, AbrpVersionProfile.VERSION_7112, AbrpVersionProfile.VERSION_804}) {
             rejectSyntheticMetadata(output, profile.versionName, profile.versionCode, profile, false, "SHA-256");
             rejectSyntheticMetadata(output, profile.versionName, profile.versionCode, profile, true, "variant mismatch");
         }
         check(source.apkCount == source.profile.apkNames.size(), "Source APK count/profile mismatch");
-        if (source.profile != AbrpVersionProfile.VERSION_7112) {
+        // Google options: 7.1.12 and 8.0.4 only; light map: 7.1.12 only.
+        boolean googleSupported = AbrpGoogleHermesPatch.supports(source.profile);
+        boolean lightMapSupported = AbrpPerformanceHermesPatch.supports(source.profile);
+        check(googleSupported == (source.profile == AbrpVersionProfile.VERSION_7112 || source.profile == AbrpVersionProfile.VERSION_804),
+                "Google option support gate");
+        check(lightMapSupported == (source.profile == AbrpVersionProfile.VERSION_7112), "Light map support gate");
+        {
             for (int flags : new int[]{8, 16, 24, 32, 40, 48, 56}) {
+                if (((flags & 24) == 0 || googleSupported) && ((flags & 32) == 0 || lightMapSupported)) continue;
                 DesktopPatchService.Options unsupported = new DesktopPatchService.Options();
                 unsupported.disableGooglePlayServices = (flags & 8) != 0;
                 unsupported.disableGoogleAnalytics = (flags & 16) != 0;
@@ -74,8 +81,9 @@ public final class AbrpOriginalIntegrationTest {
         String inputHash = IoUtil.sha256(input.toFile());
         int completed = 0;
         StringBuilder report = new StringBuilder("Original " + source.profile.versionName + " · " + source.detail + "\n");
-        int combinations = source.profile == AbrpVersionProfile.VERSION_7112 ? 64 : 8;
-        check(selectedMask < combinations, "Google/light map options are unsupported for " + source.profile.versionName);
+        int combinations = source.profile == AbrpVersionProfile.VERSION_7112 ? 64
+                : source.profile == AbrpVersionProfile.VERSION_804 ? 32 : 8;
+        check(selectedMask < combinations, "Option combination is unsupported for " + source.profile.versionName);
         for (int mask = 0; mask < combinations; mask++) {
             if (selectedMask != -1 && selectedMask != mask) continue;
             DesktopPatchService.Options options = new DesktopPatchService.Options();
@@ -89,7 +97,8 @@ public final class AbrpOriginalIntegrationTest {
             DesktopPatchService.Result result = new DesktopPatchService().patch(input, output,
                     DesktopPatchService.Profile.ABRP, options, System.out::println);
             Set<String> expected = new HashSet<>(Arrays.asList("base.apk", "split_config.arm64_v8a.apk",
-                    "split_config.xhdpi.apk", "split_config.fr.apk", "split_config.en.apk"));
+                    source.profile == AbrpVersionProfile.VERSION_804 ? "split_config.xxhdpi.apk" : "split_config.xhdpi.apk",
+                    "split_config.fr.apk", "split_config.en.apk"));
             Set<String> actual = new HashSet<>();
             for (Path apk : result.apks) actual.add(apk.getFileName().toString());
             check(actual.equals(expected), "Unexpected splits: " + actual);
@@ -118,7 +127,8 @@ public final class AbrpOriginalIntegrationTest {
                 }
                 Set<String> expectedDex = new HashSet<>();
                 expectedDex.add("classes.dex");
-                int originalDexCount = source.profile == AbrpVersionProfile.VERSION_7112 ? 2 : 7;
+                int originalDexCount = source.profile == AbrpVersionProfile.VERSION_7112 ? 2
+                        : source.profile == AbrpVersionProfile.VERSION_804 ? 3 : 7;
                 for (int dex = 2; dex <= originalDexCount; dex++) expectedDex.add("classes" + dex + ".dex");
                 if (hookNeeded) expectedDex.add(source.profile.hookDexEntry);
                 Set<String> actualDex = new HashSet<>();

@@ -9,21 +9,30 @@ import java.util.TreeSet;
 import java.util.zip.Adler32;
 import java.util.zip.ZipFile;
 
-/** Real DEX regression: original 7.1.8/7.1.12 base.apk files and optional patched 7.1.7. */
+/** Real DEX regression: original 7.1.8/7.1.12/8.0.4 base.apk files and optional patched 7.1.7. */
 public final class AbrpNativeDexTest {
     private static final String STOCK_TTS = "Landroid/speech/tts/TextToSpeech;";
     private static final String BYD_TTS = "Landroid/speech/tts/TextToSpeeci;";
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 1) throw new IllegalArgumentException("Expected original 7.1.8/7.1.12 base.apk [more fixtures]");
+        if (args.length < 1) throw new IllegalArgumentException("Expected original 7.1.8/7.1.12/8.0.4 base.apk [more fixtures]");
         for (String path : args) {
             try (ZipFile apk = new ZipFile(Path.of(path).toFile())) {
-                if (apk.getEntry("classes3.dex") == null) {
+                byte[] classes2 = apk.getEntry("classes2.dex") == null ? null : read(apk, "classes2.dex");
+                if (classes2 != null && classes2.length == 8_824_140) {
+                    // 8.0.4 / 6166: three stock DEX files, all three patch targets in classes2.dex.
+                    check(apk.getEntry("classes3.dex") != null && apk.getEntry("classes4.dex") == null,
+                            "8.0.4 ships exactly three stock DEX files (hook DEX slot classes4.dex is free)");
+                    check(sha256(classes2).equals("d1759d6a987a1f9f27a7a7d924c829474cc467501c75d390637fb21a8ca5b57a"),
+                            "8.0.4 classes2.dex SHA-256");
+                    exercise(classes2, classes2, classes2, 804);
+                    exerciseComposition(classes2, "8.0.4");
+                } else if (apk.getEntry("classes3.dex") == null) {
                     byte[] shared = read(apk, "classes2.dex");
                     check(shared.length == 9_153_268, "7.1.12 shared fixture length");
                     exercise(shared, shared, shared, 7112);
-                    exerciseComposition(shared);
+                    exerciseComposition(shared, "7.1.12");
                 } else {
                     byte[] main = read(apk, "classes3.dex"), location = read(apk, "classes5.dex"), tts = read(apk, "classes7.dex");
                     if (main.length == 9_249_332) {
@@ -74,26 +83,36 @@ public final class AbrpNativeDexTest {
         checksum(mainPatched);
         reject(() -> AbrpDexUtil.makeMainApplicationSubclassable(mainPatched), "Repatch of MainApplication rejected");
 
-        boolean latest = version == 718, merged = version == 7112;
-        int mapbox = merged ? 0x2d836c : latest ? 0x1abf54 : 0x1aa1b0;
-        int route = merged ? 0x335b50 : latest ? 0x2d1fe8 : 0x2ccd60;
-        int gms = merged ? 0x345cd0 : latest ? 0x2e2630 : 0x2dd3a8;
-        int gmsWords = merged ? 16 : 18;
-        int background = merged ? 0x352184 : latest ? 0x2ef760 : 0x2ea4d8;
-        int mapboxMethod = merged ? 0x4fe9 : latest ? 0x1c29 : 0x1c00;
-        int androidField = merged ? 0x2d63 : latest ? 0x05a8 : 0x05a2;
-        int gpsString = merged ? 0xaf93 : latest ? 0xbe45 : 0xbcff;
+        boolean latest = version == 718, merged = version == 7112, v804 = version == 804;
+        int mapbox = v804 ? 0x31bd7c : merged ? 0x2d836c : latest ? 0x1abf54 : 0x1aa1b0;
+        int route = v804 ? 0x3795f4 : merged ? 0x335b50 : latest ? 0x2d1fe8 : 0x2ccd60;
+        int gms = v804 ? 0x38bd8c : merged ? 0x345cd0 : latest ? 0x2e2630 : 0x2dd3a8;
+        int gmsWords = merged || v804 ? 16 : 18;
+        // Background if-ne: insns + 36 on 7.1.x, insns + 188 on 8.0.4 (insns 0x39af08).
+        int background = v804 ? 0x39afc4 : merged ? 0x352184 : latest ? 0x2ef760 : 0x2ea4d8;
+        int mapboxMethod = v804 ? 0x357d : merged ? 0x4fe9 : latest ? 0x1c29 : 0x1c00;
+        int androidField = v804 ? 0x16e7 : merged ? 0x2d63 : latest ? 0x05a8 : 0x05a2;
+        int gpsString = v804 ? 0xab2e : merged ? 0xaf93 : latest ? 0xbe45 : 0xbcff;
+        int locationTag = v804 ? 0x57c0 : merged ? 0x6050 : latest ? 0x6384 : 0x62fe;
+        // 8.0.4 R8 registers: tag v3, type v5, provider v7, availability flag v0 (7.1.12: tag v0, type v6, provider v8, flag v1).
+        int tagWord = v804 ? 0x031a : 0x001a, flagWord = v804 ? 0x0012 : 0x0112;
+        int typeWord = merged ? 0x0662 : 0x0562, providerWord = merged ? 0x081a : 0x071a;
+        int platformField = v804 ? 0x28ed : merged ? 0x3f43 : latest ? 0x7923 : 0x78d0;
         byte[] locationPatched = AbrpDexUtil.forceAndroidLocationManager(location);
         AbrpDexUtil.verifyAndroidLocationManagerForced(locationPatched);
-        words(locationPatched, mapbox, 0x001a, merged ? 0x6050 : latest ? 0x6384 : 0x62fe,
-                merged ? 0x0662 : 0x0562, androidField, merged ? 0x081a : 0x071a,
-                gpsString, 0x0112, 0x0000, 0x0928);
-        words(locationPatched, route, 0x0062, merged ? 0x3f43 : latest ? 0x7923 : 0x78d0, 0x0011);
+        words(locationPatched, mapbox, tagWord, locationTag, typeWord, androidField, providerWord,
+                gpsString, flagWord, 0x0000, 0x0928);
+        words(locationPatched, route, 0x0062, platformField, 0x0011);
         words(locationPatched, gms, 0x0012, 0x000f);
         words(locationPatched, background, 0, 0);
         unchangedElsewhere(location, locationPatched, new int[][]{{8,32},{mapbox+4,mapbox+16},{route,route+30},{gms,gms+gmsWords*2},{background,background+4}});
         checksum(locationPatched);
         reject(() -> AbrpDexUtil.forceAndroidLocationManager(locationPatched), "Location repatch rejected");
+        reject(() -> AbrpDexUtil.verifyAndroidLocationManagerForced(location), "Stock location cannot pass patched verification");
+        for (int tamper : new int[]{mapbox, mapbox + 12, route, gms, background}) {
+            byte[] undone = locationPatched.clone(); undone[tamper] ^= 1;
+            reject(() -> AbrpDexUtil.verifyAndroidLocationManagerForced(undone), "Patched location tamper at " + Integer.toHexString(tamper));
+        }
         for (int anchor : new int[]{mapbox,route,gms,background}) {
             byte[] damaged = location.clone(); damaged[anchor] ^= 1;
             reject(() -> AbrpDexUtil.forceAndroidLocationManager(damaged), "Original instruction guard at " + Integer.toHexString(anchor));
@@ -108,6 +127,8 @@ public final class AbrpNativeDexTest {
         int fieldId = i32(badField,84) + 8 * androidField;
         badField[fieldId] ^= 1;
         reject(() -> AbrpDexUtil.forceAndroidLocationManager(badField), "Field owner guard");
+        byte[] badArgs = location.clone(); badArgs[mapbox - 14] ^= 1; // code_item ins_size
+        reject(() -> AbrpDexUtil.forceAndroidLocationManager(badArgs), "Code item argument-count guard");
         byte[] badString = location.clone();
         badString[stringStart(badString, gpsString)] = 'x';
         reject(() -> AbrpDexUtil.forceAndroidLocationManager(badString), "GPS string index guard");
@@ -140,7 +161,7 @@ public final class AbrpNativeDexTest {
     }
 
     /** MainApplication/GPS/TTS now share one DEX; all edit orders must compose exactly. */
-    private static void exerciseComposition(byte[] original) throws Exception {
+    private static void exerciseComposition(byte[] original, String label) throws Exception {
         byte[] expected = null;
         for (int[] order : new int[][]{{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}}) {
             byte[] patched = original;
@@ -157,7 +178,7 @@ public final class AbrpNativeDexTest {
             AbrpDexUtil.verifyTextToSpeechRedirect(patched);
             checksum(patched);
             if (expected == null) expected = patched;
-            check(Arrays.equals(expected,patched), "7.1.12 edit order produces identical final DEX");
+            check(Arrays.equals(expected,patched), label + " edit order produces identical final DEX");
         }
         byte[] gpsOnly = AbrpDexUtil.forceAndroidLocationManager(original);
         AbrpDexUtil.verifyTextToSpeechStock(gpsOnly);
@@ -191,6 +212,11 @@ public final class AbrpNativeDexTest {
     }
     private static int u16(byte[] dex,int p) { return (dex[p]&255)|((dex[p+1]&255)<<8); }
 
+    private static String sha256(byte[] bytes) throws Exception {
+        StringBuilder out = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(bytes)) out.append(String.format("%02x", b & 255));
+        return out.toString();
+    }
     private static byte[] resize(byte[] source) {
         byte[] copy = Arrays.copyOf(source,source.length+4); put32(copy,32,copy.length); return copy;
     }
